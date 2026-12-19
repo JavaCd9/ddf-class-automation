@@ -33,6 +33,10 @@ At the top of the **Actors** sidebar, the GM sees three buttons:
 
 The module also builds a world compendium, **D&DF Classes — Automated**, from the D&DF Expanded classes. Use it for new characters and for level-ups.
 
+## Weapon properties
+
+The D&DF Expanded weapon properties (Concealed, Concussing, Defensive, Finisher, Push, Ricochet) can be ticked on any weapon's Details tab. **Defensive** is automated: each Defensive weapon you have equipped gives +1 AC. The others are labels for now.
+
 ## Spells
 
 The Priest Spell List feature has a **Choose Holy Powers** button. Spells are found by name, searching in this order:

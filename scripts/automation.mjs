@@ -38,6 +38,7 @@ export async function syncConditions(actor) {
     const want = !CONDITIONS[when](actor);
     if (e.disabled !== want) await e.update({ disabled: want });
   }
+  await syncDefensive(actor);
   await syncInfusionCharges(actor);
 }
 
@@ -545,4 +546,34 @@ export async function dreamDeathSave(actor, roll) {
   const d = actor.system.attributes.death;
   await dp.update({ "system.uses.spent": (dp.system.uses.spent ?? 0) + 1 });
   await actor.update({ "system.attributes.death.failure": Math.max(0, d.failure - (roll.isFumble ? 2 : 1)), "system.attributes.death.success": Math.min(3, d.success + 1) });
+}
+
+/* ---------------------------------------------------------------- */
+/*  D&DF weapon properties                                            */
+/* ---------------------------------------------------------------- */
+
+/** The extra weapon properties from the D&DF Expanded equipment chapter. */
+export const WEAPON_PROPERTIES = {
+  concealed: "Concealed", concussing: "Concussing", defensive: "Defensive", finisher: "Finisher", push: "Push", ricochet: "Ricochet"
+};
+/** Make them selectable on weapons (dnd5e reads these when it builds the item data models, so this runs at init). */
+export function registerWeaponProperties() {
+  for (const [key, label] of Object.entries(WEAPON_PROPERTIES)) {
+    CONFIG.DND5E.itemProperties[key] ??= { label };
+    CONFIG.DND5E.validProperties.weapon.add(key);
+  }
+}
+
+/** Defensive: each Defensive weapon you are wielding (equipped) gives +1 to AC. */
+async function syncDefensive(actor) {
+  if (ownerUser(actor)?.id !== game.user.id) return; // one client manages the effect
+  const n = actor.items.filter(i => i.type === "weapon" && i.system.equipped && i.system.properties?.has?.("defensive")).length;
+  const cur = actor.effects.find(e => e.flags?.[MODULE]?.defensive);
+  if (!n) { if (cur) await cur.delete(); return; }
+  const changes = [C("system.attributes.ac.bonus", "add", `+${n}`)];
+  if (cur) { if (cur.changes[0]?.value !== changes[0].value) await cur.update({ changes }); return; }
+  await actor.createEmbeddedDocuments("ActiveEffect", [{
+    name: "Defensive Weapon", img: "icons/equipment/shield/buckler-wooden-boss-steel.webp", transfer: false, disabled: false, changes,
+    description: "While wielding a defensive weapon, the weapon gives a +1 to AC.", flags: { [MODULE]: { defensive: true } }
+  }]);
 }

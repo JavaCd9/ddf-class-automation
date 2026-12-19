@@ -14,6 +14,7 @@ import { UniversalMenu, openUniversalMenu, registerUniversalSync, syncActor as s
 /* ---------------------------------------------------------------- */
 
 Hooks.once("init", () => {
+  AU.registerWeaponProperties();
   game.settings.register(MODULE, "builtVersion", { scope: "world", config: false, type: String, default: "" });
   game.settings.register(MODULE, "universal", { scope: "world", config: false, type: Object, default: {} });
   game.settings.register(MODULE, "universalAutoSync", { scope: "world", config: false, type: Boolean, default: true });
