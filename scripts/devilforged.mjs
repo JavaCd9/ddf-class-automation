@@ -618,3 +618,22 @@ export async function chooseLogiaSpells(actor, weapon = null) {
   await applyInfusion(w, { ...inf, logiaSpells: [...(r.c ?? []), ...(r.s ?? [])] });
   chat(actor, "Logia Spells", `<p><b>${esc(w.name)}</b>: ${[...(r.c ?? []), ...(r.s ?? [])].map(esc).join(", ") || "none"}.</p>`);
 }
+
+/* Hoya Hoya no Mi (Genie Lamp): its spells are cast by the genie. */
+export const isGenieWeapon = w => (infusionOf(w)?.fruits ?? []).some(n => /hoya hoya/i.test(n));
+/**
+ * Cast a Fruit Spell of a Hoya weapon through the summoned genie (Devil Fruit Automation's Genie Abilities, paid from your
+ * Infusion Charges). Always returns false so your own cast doesn't happen.
+ */
+export function castThroughGenie(actor, spell) {
+  const e = actor.effects.find(x => x.flags?.[DFA]?.genie && !x.disabled);
+  const genie = game.actors.get(e?.flags[DFA].genie.actor ?? "");
+  if (!genie) { notify("The genie casts these spells: summon it first (Genie Manifestation).", "warn"); return false; }
+  const abilities = genie.items.find(i => i.flags?.[DFA]?.genieAbilities);
+  const act = abilities?.system.activities.find(a => a.name.toLowerCase().startsWith(spell.name.toLowerCase()));
+  if (!act) { notify(`Your genie can't cast ${spell.name}; dismiss and re-summon it.`, "warn"); return false; }
+  const tok = genie.getActiveTokens()[0];
+  if (tok && !tok.controlled) tok.control({ releaseOthers: true });
+  setTimeout(() => Promise.resolve(act.use()).catch(err => console.error(MODULE, err)), 50);
+  return false;
+}

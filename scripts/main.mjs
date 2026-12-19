@@ -87,6 +87,8 @@ Hooks.on("dnd5e.preUseActivity", (activity) => {
   if (fromWeapon && activity.actor) {
     const w = activity.actor.items.get(fromWeapon);
     if (!w?.system.equipped) { notify(`Wield ${w?.name ?? "the infused weapon"} to cast ${activity.item.name} through it.`, "warn"); return false; }
+    // Hoya Hoya no Mi (Genie Lamp): the genie casts the fruit's spells (and concentrates on them); you pay the charges.
+    if (DF.isGenieWeapon(w)) return DF.castThroughGenie(activity.actor, activity.item);
   }
   const name = handlerFor(activity, "pre");
   if (!name || !activity.actor) return;
