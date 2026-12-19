@@ -314,6 +314,10 @@ export async function upgradeActor(actor) {
       }
     }
   }
+  // AC set outright (Flat AC, or an effect overriding the AC value) drops bonuses such as Mariner or Fiendish Skin.
+  const acOverrides = actor.items.filter(i => !i.flags?.[MODULE]?.key).flatMap(i => [...i.effects].filter(e => e.transfer && !e.disabled
+    && e.changes.some(c => /^system\.attributes\.ac\.(value|flat)$/.test(c.key) && c.mode === CONST.ACTIVE_EFFECT_MODES.OVERRIDE)).map(() => i.name));
+  if (actor.system.attributes.ac.calc === "flat" || acOverrides.length) report.notes.push(`AC is set outright (${[actor.system.attributes.ac.calc === "flat" ? "Flat AC" : null, ...new Set(acOverrides)].filter(Boolean).join(", ")}), so AC bonuses from features such as Mariner won't add. Use an armor-class formula instead.`);
   await actor.setFlag(MODULE, "upgraded", AUTOMATION_VERSION);
   Hooks.callAll(`${MODULE}.upgraded`, actor, report);
   return report;
