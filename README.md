@@ -33,6 +33,14 @@ At the top of the **Actors** sidebar, the GM sees three buttons:
 
 The module also builds a world compendium, **D&DF Classes — Automated**, from the D&DF Expanded classes. Use it for new characters and for level-ups.
 
+## Devilforged: Devil Fruits
+
+Drag a Devil Fruit (from a compendium such as *Devil Fruits — Automated*, the Items sidebar, or a sheet) onto:
+- a fruit slot in the **Infuse Devil Fruit** dialog: its name, type and rarity are filled in from the fruit's text;
+- a Devilforged character's sheet: choose **Infuse into a weapon** (opens the dialog with the fruit filled in) or **Add to the sheet**.
+
+A fruit infused from the character's own sheet is consumed (removed). Compendium fruits are left as they are.
+
 ## Weapon properties
 
 The D&DF Expanded weapon properties (Concealed, Concussing, Defensive, Finisher, Push, Ricochet) can be ticked on any weapon's Details tab. **Defensive** is automated: each Defensive weapon you have equipped gives +1 AC. The others are labels for now.

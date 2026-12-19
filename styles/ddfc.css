@@ -25,3 +25,5 @@
 .ddfc-rarity { font-size: .8em; padding: 0 .4em; border-radius: 3px; border: 1px solid currentColor; opacity: .9; white-space: nowrap; }
 .ddfc-r-common { color: #9a9a9a; } .ddfc-r-uncommon { color: #3fa34d; } .ddfc-r-rare { color: #3c7fd6; }
 .ddfc-r-veryRare { color: #9b51e0; } .ddfc-r-legendary { color: #e08a1e; } .ddfc-r-variable { color: #c45; }
+.ddfc-drop { border: 2px dashed var(--color-border-light-2, #8886); border-radius: 5px; padding: .5em; margin: .2em 0 .4em; text-align: center; opacity: .8; font-size: var(--font-size-13, 13px); }
+.ddfc-drop.hover { border-color: var(--color-warm-2, #c9593f); opacity: 1; }

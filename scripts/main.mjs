@@ -4,6 +4,7 @@ import { aid } from "./activity.mjs";
 import { HANDLERS, PRE } from "./handlers.mjs";
 import * as AU from "./automation.mjs";
 import { registerTracking } from "./tracking.mjs";
+import * as DF from "./devilforged.mjs";
 import { buildPack, buildStamp, upgradeActor, upgradable, reportHtml, resolvePending } from "./classes.mjs";
 import { syncDomainSpells, choosePriestSpells, resetSpellIndex } from "./spells.mjs";
 import { awardSurge, registerSurgeSocket } from "./surges.mjs";
@@ -143,6 +144,30 @@ Hooks.on("createItem", (item, opts, userId) => {
   if (item.type === "spell" || item.type === "feat") resetSpellIndex();
 });
 Hooks.on("deleteItem", (item) => soon(item.actor));
+// Dropping a Devil Fruit on a Devilforged character's sheet: infuse it into a weapon, or add it to the sheet as usual.
+Hooks.on("dropActorSheetData", (actor, sheet, data) => {
+  if (data?.type !== "Item" || !data.uuid || !actor?.isOwner || !classLevel(actor, "devilforged")) return;
+  const entry = fromUuidSync(data.uuid);
+  if (!entry || entry.parent === actor || !(/\bno mi\b/i.test(entry.name ?? "") || entry.flags?.["devil-fruit-automation"]?.fruit)) return;
+  (async () => {
+    const item = await fromUuid(data.uuid);
+    if (!DF.isDevilFruit(item)) return actor.createEmbeddedDocuments("Item", [item.toObject()]);
+    const shown = item.name.replace(/\s*\[Automated\]\s*$/i, "");
+    const choice = await foundry.applications.api.DialogV2.wait({
+      window: { title: shown }, rejectClose: false,
+      content: `<p>${esc(actor.name)} is a Devilforged. What should happen to <b>${esc(shown)}</b>?</p>`,
+      buttons: [{ action: "infuse", label: "Infuse into a weapon", icon: "fas fa-hammer", default: true },
+        { action: "add", label: "Add to the sheet", icon: "fas fa-plus" }]
+    }).catch(() => null);
+    if (choice === "infuse") return DF.infuseWeapon(actor, { fruits: [item] });
+    if (choice === "add") {
+      const d = item.toObject();
+      if (item.pack) d._stats = { ...(d._stats ?? {}), compendiumSource: item.uuid };
+      return actor.createEmbeddedDocuments("Item", [d]);
+    }
+  })().catch(err => console.error(MODULE, err));
+  return false;
+});
 Hooks.on("createItem", (item) => { if (!item.actor && item.type === "spell") resetSpellIndex(); });
 const isOwnerUser = actor => AU.ownerUser(actor)?.id === game.user.id;
 

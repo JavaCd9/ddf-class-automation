@@ -87,12 +87,51 @@ async function restore(w) {
 
 const subtypeOptions = family => Object.entries(SUBTYPES).filter(([, s]) => !family || s.family === family).map(([k, s]) => ({ value: k, label: s.label }));
 
-export async function infuseWeapon(actor) {
+/** Plain text of an item's description. */
+const textOf = item => String(item?.system?.description?.value ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+/** Looks like a Devil Fruit (by name, Devil Fruit Automation flags, or a "Devil Fruit, Rare Type." header). */
+export const isDevilFruit = item => !!item && (/\bno mi\b/i.test(item.name ?? "") || !!item.flags?.["devil-fruit-automation"]?.fruit || /^Devil Fruit,/i.test(textOf(item)));
+/**
+ * Name, subtype and rarity of a Devil Fruit item, read from its header ("Devil Fruit, Rare Type. Environment Altering
+ * Paramecia Fruit appearance ..."). Subtype or rarity is null when the text doesn't say.
+ */
+export function fruitInfo(item) {
+  if (!isDevilFruit(item)) return null;
+  const text = textOf(item);
+  const head = (text.match(/^.{0,240}?(?=Fruit appearance|Appearance\.|Description\.)/i)?.[0] ?? text.slice(0, 240)).toLowerCase();
+  const word = head.match(/devil fruit,\s*(uncommon|rare|very rare|legendary|infernal)/)?.[1];
+  const flagged = item.flags?.["devil-fruit-automation"]?.rarity;
+  const rarity = RARITIES.includes(flagged) ? flagged : word ? { uncommon: "uncommon", rare: "rare", "very rare": "veryRare", legendary: "legendary", infernal: "infernal" }[word]
+    : RARITIES.includes(item.system?.rarity) ? item.system.rarity : null;
+  const sub = [[/body enhanc/, "bodyEnhancer"], [/environment alter/, "environmentAltering"], [/substance generat/, "substanceGenerator"],
+    [/special paramecia/, "specialParamecia"], [/gaseous logia/, "gaseousLogia"], [/liquid logia/, "liquidLogia"], [/solid logia/, "solidLogia"],
+    [/logia/, "specialLogia"], [/zoan/, "zoan"], [/paramecia/, "specialParamecia"]].find(([re]) => re.test(head))?.[1] ?? null;
+  return { uuid: item.uuid, name: item.name.replace(/\s*\[Automated\]\s*$/i, "").trim(), subtype: sub, rarity };
+}
+
+/** Fill a fruit slot of the infusion form from a Devil Fruit item. */
+function fillFruit(form, n, info) {
+  const set = (name, v) => { const el = form.querySelector(`[name="${name}"]`); if (el && v != null) el.value = v; };
+  set(`fruit${n}`, info.name); set(`fruitUuid${n}`, info.uuid); set(`type${n}`, info.subtype); set(`rarity${n}`, info.rarity);
+  if (n === 2) { const twin = form.querySelector('[name="twin"]'); if (twin) twin.checked = true; }
+  const zone = form.querySelector(`.ddfc-drop[data-n="${n}"]`);
+  if (zone) zone.innerHTML = `<i class="fas fa-check"></i> ${esc(info.name)}${info.subtype ? "" : " (set the type below)"}`;
+  form.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/**
+ * Infuse Devil Fruit. Fruits can be typed in, or dragged from a compendium, the Items sidebar or a sheet onto a fruit slot.
+ * fruits: Devil Fruit items (or uuids) to pre-fill, e.g. one dropped on the character sheet.
+ */
+export async function infuseWeapon(actor, { fruits = [] } = {}) {
+  const pre = (await Promise.all(fruits.map(f => (typeof f === "string" ? fromUuid(f) : f)))).map(fruitInfo).filter(Boolean);
   const L = classLevel(actor, "devilforged");
   const twinOK = !!subclassOf(actor, "devil-blade");
   const weapons = actor.items.filter(i => i.type === "weapon" && isMelee(i) && !infusionOf(i) && !i.system.properties.has("mgc") && i.system.type?.value !== "natural");
   if (!weapons.length) return notify("No nonmagical melee weapon to infuse.", "warn");
   const fruitBlock = n => `<fieldset><legend>Devil Fruit ${n}</legend>
+    <div class="ddfc-drop" data-n="${n}"><i class="fas fa-download"></i> Drag a Devil Fruit here (compendium, Items sidebar or sheet)</div>
+    <input type="hidden" name="fruitUuid${n}" value="">
     <div class="form-group"><label>Fruit</label><input type="text" name="fruit${n}" placeholder="e.g. Mera Mera no Mi"></div>
     ${selectField(`type${n}`, "Type", subtypeOptions(), "bodyEnhancer")}
     ${selectField(`rarity${n}`, "Rarity", RARITIES.map(r => ({ value: r, label: RARITY_LABEL[r] })), "uncommon")}</fieldset>`;
@@ -101,6 +140,23 @@ export async function infuseWeapon(actor) {
     ${selectField("element", "Elemental damage type (Logia)", ELEMENTS.map(e => ({ value: e, label: CONFIG.DND5E.damageTypes[e]?.label ?? e })), "fire")}
     <p class="hint">Infused weapons: ${infusedCount(actor)} of ${maxInfused(actor)}. The fruit is consumed; the weapon becomes magical.</p>`, {
     ok: "Infuse", width: 480,
+    onChange: form => {
+      if (form.dataset.ddfcDrop) return;
+      form.dataset.ddfcDrop = "1";
+      for (const zone of form.querySelectorAll(".ddfc-drop")) {
+        zone.addEventListener("dragover", ev => { ev.preventDefault(); zone.classList.add("hover"); });
+        zone.addEventListener("dragleave", () => zone.classList.remove("hover"));
+        zone.addEventListener("drop", async ev => {
+          ev.preventDefault(); ev.stopPropagation(); zone.classList.remove("hover");
+          const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(ev);
+          const item = data?.type === "Item" ? await fromUuid(data.uuid) : null;
+          const info = fruitInfo(item);
+          if (!info) return notify(item ? `${item.name} isn't a Devil Fruit.` : "Drop a Devil Fruit item.", "warn");
+          fillFruit(form, Number(zone.dataset.n), info);
+        });
+      }
+      pre.forEach((info, i) => fillFruit(form, i + 1, info));
+    },
     validate: d => {
       const twin = twinOK && d.twin?.length;
       const n = twin ? 2 : 1;
@@ -117,9 +173,14 @@ export async function infuseWeapon(actor) {
   const w = weapons.find(x => x.id === r.w);
   const twin = twinOK && !!r.twin?.length;
   const types = twin ? [r.type1, r.type2] : [r.type1];
+  const fruitUuids = (twin ? [r.fruitUuid1, r.fruitUuid2] : [r.fruitUuid1]).map(u => u || null);
   const inf = { categories: [...new Set(types.flatMap(t => [SUBTYPES[t].family, t]))], fruits: twin ? [r.fruit1.trim(), r.fruit2.trim()] : [r.fruit1.trim()],
+    fruitUuids,
     rarity: twin ? [r.rarity1, r.rarity2] : [r.rarity1], damageType: r.element, twin, proto: false, mods: [], orig: snapshot(w) };
   await applyInfusion(w, inf);
+  // The fruit is consumed: one dragged from this character's own sheet is removed (compendium fruits are untouched).
+  const eaten = fruitUuids.map(u => u && fromUuidSync(u)).filter(i => i?.parent === actor).map(i => i.id);
+  if (eaten.length) await actor.deleteEmbeddedDocuments("Item", eaten);
   await syncConditions(actor);
   chat(actor, "Infuse Devil Fruit", `<p>${esc(inf.fruits.join(" and "))} sealed into <b>${esc(inf.orig.name)}</b> (${types.map(t => SUBTYPES[t].label).join(" + ")}).</p>`);
 }
