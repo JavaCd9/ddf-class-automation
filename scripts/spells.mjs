@@ -89,7 +89,7 @@ export async function choosePriestSpells(actor) {
       const have = ownedSpell(actor, n);
       const found = have || await findSpell(n);
       const always = have?.system.prepared === 2;
-      opts.push(`<label class="ddfc-check ${found ? "" : "ddfc-missing"}"><input type="checkbox" name="s${lvl}" value="${esc(n)}" ${have && (have.system.prepared >= 1 || lvl === 0) ? "checked" : ""} ${!found || always ? "disabled" : ""}>
+      opts.push(`<label class="ddfc-check ${found ? "" : "ddfc-missing"}"><input type="checkbox" ${always ? "" : `name="s${lvl}"`} value="${esc(n)}" ${have && (have.system.prepared >= 1 || lvl === 0) ? "checked" : ""} ${!found || always ? "disabled" : ""}>
         ${esc(n)}${always ? " (always prepared)" : ""}${found ? "" : " — not found"}</label>`);
     }
     rows.push(`<fieldset class="ddfc-spells"><legend>${lvl ? `Level ${lvl}` : `Natural Abilities (cantrips) — know ${cantripMax}`}</legend>${opts.join("")}</fieldset>`);
