@@ -5,7 +5,8 @@
  */
 import { MODULE, EXP_PACK, CLASS_PACK, notify, norm, esc } from "./common.mjs";
 import { CLASSES, CLASS_FEATURES, UNIVERSAL, classKey, FIGHTING_STYLES } from "./specs.mjs";
-import { aid, A, eid } from "./activity.mjs";
+import { aid, A, eid, passive } from "./activity.mjs";
+import { C } from "./common.mjs";
 
 /** Bump when the automation changes, so the compendium is rebuilt and sheets can be upgraded again. */
 export const AUTOMATION_VERSION = 1;
@@ -314,6 +315,7 @@ export async function upgradeActor(actor) {
       }
     }
   }
+  await fixSturdyBuild(actor, report);
   // AC set outright (Flat AC, or an effect overriding the AC value) drops bonuses such as Mariner or Fiendish Skin.
   const acOverrides = actor.items.filter(i => !i.flags?.[MODULE]?.key).flatMap(i => [...i.effects].filter(e => e.transfer && !e.disabled
     && e.changes.some(c => /^system\.attributes\.ac\.(value|flat)$/.test(c.key) && c.mode === CONST.ACTIVE_EFFECT_MODES.OVERRIDE)).map(() => i.name));
@@ -353,3 +355,30 @@ export async function resolvePending(item) {
 }
 
 export { UNIVERSAL };
+
+/**
+ * Sturdy Build (species): "When not wearing armor, your AC is 13 + your Constitution modifier." Sheets often set this with an
+ * effect that overwrites the AC value (sometimes with bonuses typed in) plus Flat AC, which throws away every AC bonus
+ * (Mariner, Defensive weapons, shields). Replace it with an armor-class formula that bonuses add to.
+ */
+const STURDY_FORMULA = "13 + @abilities.con.mod";
+async function fixSturdyBuild(actor, report) {
+  const item = actor.items.find(i => i.type === "feat" && norm(i.name) === "sturdy build");
+  if (!item) return;
+  const wanted = passive("Sturdy Build", [C("system.attributes.ac.calc", "override", "custom"), C("system.attributes.ac.formula", "override", STURDY_FORMULA)],
+    { when: "noArmor", desc: "When not wearing armor, your AC is 13 + your Constitution modifier." });
+  const ok = item.effects.size === 1 && item.effects.contents[0].changes.some(c => c.key === "system.attributes.ac.formula" && c.value === STURDY_FORMULA);
+  if (!ok) {
+    const old = item.effects.contents.flatMap(e => e.changes.map(c => `${c.key} = ${c.value}`));
+    if (item.effects.size) await item.deleteEmbeddedDocuments("ActiveEffect", item.effects.map(e => e.id));
+    await item.createEmbeddedDocuments("ActiveEffect", [wanted]);
+    report.updated.push("Sturdy Build");
+    report.notes.push(`Sturdy Build now sets AC to 13 + CON when not wearing armor, so bonuses stack on it${old.length ? ` (was: ${old.join("; ")})` : ""}.`);
+  }
+  // Flat AC with no value was only there for the old effect; the normal calculation applies when wearing armor.
+  const ac = actor._source.system.attributes.ac;
+  if (ac.calc === "flat" && (ac.flat === null || ac.flat === undefined || ac.flat === "")) {
+    await actor.update({ "system.attributes.ac.calc": "default", "system.attributes.ac.formula": "" });
+    report.notes.push("AC calculation changed from Flat to Equipped Armor (the default), so AC bonuses apply.");
+  }
+}
