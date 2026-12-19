@@ -5,6 +5,7 @@
  */
 import { MODULE, notify, esc, classLevel, prof, mod, featureOf, subclassOf, formDialog, selectField, checkField, chat, proficientWith } from "./common.mjs";
 import { infusionOf, heldWeapons, isMelee, syncConditions } from "./automation.mjs";
+import { A, aid } from "./activity.mjs";
 
 export const SUBTYPES = {
   bodyEnhancer: { label: "Body Enhancer Paramecia", family: "paramecia", die: true, bonus: 2 },
@@ -54,6 +55,7 @@ export async function applyInfusion(w, inf) {
   if (inf.mods?.includes("material")) { if (den === 12) flatBonus = `${flatBonus ? flatBonus + " + " : ""}2`; else if (den) den = step(den); }
   if (den) up["system.damage.base.denomination"] = den;
   up["system.damage.base.bonus"] = flatBonus;
+  featureActivities(w, inf, up);
   up["system.range.reach"] = (Number(orig.reach) || 5) + Math.max(0, ...subs.map(s => s.reach ?? 0)) || null;
   const atk = attackOf(w);
   if (atk) {
@@ -80,6 +82,7 @@ async function restore(w) {
   const o = inf.orig, atk = attackOf(w);
   const up = { name: o.name, "system.properties": o.properties, "system.magicalBonus": o.magicalBonus ?? null, "system.damage.base.denomination": o.denomination,
     "system.damage.base.bonus": o.damageBonus ?? "", "system.range.reach": o.reach ?? null, [`flags.${MODULE}.-=infusion`]: null };
+  for (const a of w.system.activities) if (a.id.startsWith(FEAT_PREFIX)) { up[`system.activities.-=${a.id}`] = null; up[`flags.${MODULE}.post.-=${a.id}`] = null; }
   if (atk) Object.assign(up, { [`system.activities.${atk.id}.damage.parts`]: o.extraParts ?? [], [`system.activities.${atk.id}.attack.ability`]: o.ability ?? "",
     [`system.activities.${atk.id}.attack.bonus`]: o.attackBonus ?? "" });
   await w.update(up);
@@ -183,6 +186,8 @@ export async function infuseWeapon(actor, { fruits = [] } = {}) {
   if (eaten.length) await actor.deleteEmbeddedDocuments("Item", eaten);
   await syncConditions(actor);
   chat(actor, "Infuse Devil Fruit", `<p>${esc(inf.fruits.join(" and "))} sealed into <b>${esc(inf.orig.name)}</b> (${types.map(t => SUBTYPES[t].label).join(" + ")}).</p>`);
+  const infused = actor.items.get(w.id);
+  if (featureSlots(actor, infusionOf(infused)).length) await infusionFeatures(actor, infused);
 }
 
 export async function protoWeapon(actor) {
@@ -301,4 +306,146 @@ export async function bindInfusionSpells(actor) {
     await s.update(up);
   }
   notify("Infusion spells updated.");
+}
+
+/* ---------------------------------------------------------------- */
+/*  Infusion features: Fruit Effect, Substance Generation, Green Blood */
+/* ---------------------------------------------------------------- */
+
+const EFFECT_TYPES = new Set(["bodyEnhancer", "environmentAltering", "specialParamecia", "liquidLogia", "specialLogia"]);
+const SUBSTANCE_TYPES = new Set(["substanceGenerator", "specialParamecia"]);
+/** Bold labels in a fruit's text that aren't features you can pick. */
+const NOT_FEATURE = /^(type|fruit appearance|appearance|description|sea weakness|weakness|devil fruit charges|paramecia charges|logia charges|charges|spells?\b|awakening)/i;
+const FEAT_PREFIX = "ddfcifeat";
+
+/** A Devil Fruit's features as [{ name, html }], from its bold "Label." paragraphs (Awakenings, spells and rules text left out). */
+export function fruitFeatures(item) {
+  const html = item?.system?.description?.value;
+  if (!html) return [];
+  const root = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.firstElementChild;
+  const blocks = [...root.querySelectorAll("p, ul, ol, table")].filter(el => !el.parentElement.closest("p, ul, ol, table"));
+  const out = [];
+  let cur = null;
+  for (const el of blocks) {
+    const label = el.tagName === "P" ? el.querySelector("strong, b")?.textContent.trim() : null;
+    if (label && el.textContent.trim().startsWith(label)) { cur = { name: label.replace(/[.:]\s*$/, ""), html: "" }; out.push(cur); }
+    if (cur) cur.html += el.outerHTML;
+  }
+  return out.filter(f => !NOT_FEATURE.test(f.name));
+}
+
+/** The feature choices a weapon's infusion gives (by fruit type, and Green Blood Infusion for Paramecia). */
+export function featureSlots(actor, inf) {
+  if (!inf || inf.proto) return [];
+  const types = inf.categories.filter(c => SUBTYPES[c]);
+  const L = classLevel(actor, "devilforged");
+  const slots = [];
+  if (types.some(t => EFFECT_TYPES.has(t))) slots.push({ slot: "fx", label: "Fruit Effect" });
+  if (types.some(t => SUBSTANCE_TYPES.has(t))) slots.push({ slot: "sg", label: "Substance Generation" });
+  if (inf.categories.includes("paramecia") && L >= 3) {
+    slots.push({ slot: "gb1", label: "Green Blood" });
+    if (L >= 11) slots.push({ slot: "gb2", label: "Green Blood (11th level)" });
+  }
+  return slots;
+}
+
+const fruitKey = n => String(n ?? "").replace(/\s*\[Automated\]\s*$/i, "").trim().toLowerCase();
+/** The fruit items sealed in a weapon: by the uuid it was dragged from, else by name (world items, then compendiums). */
+async function fruitsOf(inf) {
+  const out = [];
+  for (const [i, name] of (inf.fruits ?? []).entries()) {
+    let item = inf.fruitUuids?.[i] ? await fromUuid(inf.fruitUuids[i]).catch(() => null) : null;
+    if (!item) item = game.items.find(x => fruitKey(x.name) === fruitKey(name)) ?? null;
+    if (!item) {
+      for (const pack of game.packs.filter(p => p.documentName === "Item")) {
+        const e = (await pack.getIndex()).find(x => fruitKey(x.name) === fruitKey(name));
+        if (e) { item = await pack.getDocument(e._id); break; }
+      }
+    }
+    out.push({ name, item });
+  }
+  return out;
+}
+
+const textHtml = t => String(t ?? "").split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+
+/**
+ * Choose the weapon's Fruit Effect / Substance Generation / Green Blood features from the fruit's own features, or write
+ * your own when the fruit doesn't have enough (Green Blood: "you may create a new feature with your DM's approval").
+ * Each chosen feature becomes an activity on the weapon that posts its text.
+ */
+export async function infusionFeatures(actor, weapon = null) {
+  let w = weapon && infusionOf(weapon) && !infusionOf(weapon).proto ? weapon : null;
+  if (!w) {
+    const list = actor.items.filter(i => featureSlots(actor, infusionOf(i)).length);
+    if (!list.length) return notify("None of your infused weapons has a Fruit Effect, Substance Generation or Green Blood feature to choose.", "warn");
+    if (list.length === 1) w = list[0];
+    else {
+      const p = await formDialog("Infusion Features", selectField("w", "Weapon", list.map(x => ({ value: x.id, label: x.name })), list[0].id), { ok: "Next" });
+      w = list.find(x => x.id === p?.w);
+      if (!w) return;
+    }
+  }
+  const inf = infusionOf(w), slots = featureSlots(actor, inf);
+  if (!slots.length) return notify(`${w.name}'s fruit type has no feature to choose.`, "warn");
+  const fruits = await fruitsOf(inf);
+  const feats = fruits.flatMap((f, i) => fruitFeatures(f.item).map(x => ({ ...x, key: `${i}:${x.name}`, label: fruits.length > 1 ? `${f.name}: ${x.name}` : x.name })));
+  const have = Object.fromEntries((inf.features ?? []).map(f => [f.slot, f]));
+  const opts = [{ value: "", label: "— not chosen —" }, ...feats.map(f => ({ value: f.key, label: f.label })), { value: "custom", label: "Write my own feature…" }];
+  const block = s => {
+    const h = have[s.slot];
+    const sel = !h ? "" : h.custom ? "custom" : (feats.find(f => f.key === h.key)?.key ?? feats.find(f => f.name === h.name)?.key ?? "custom");
+    const own = h && sel === "custom";
+    return `<fieldset><legend>${esc(s.label)}</legend>${selectField(`sel_${s.slot}`, "Feature", opts, sel)}
+      <div class="ddfc-custom" data-slot="${s.slot}">
+        <div class="form-group"><label>Name</label><input type="text" name="name_${s.slot}" value="${esc(own ? h.name : "")}" placeholder="e.g. Genie's Grasp"></div>
+        <textarea name="text_${s.slot}" rows="4" placeholder="What it does (your DM approves it)">${esc(own ? (h.text ?? "") : "")}</textarea>
+      </div></fieldset>`;
+  };
+  const missing = fruits.filter(f => !f.item).map(f => f.name);
+  const short = feats.length < slots.length;
+  const r = await formDialog(`Infusion Features — ${w.name}`, `${slots.map(block).join("")}
+    <p class="hint">Pick non-Awakening features from ${esc(inf.fruits.join(" and "))}, with your DM's approval (no resistance or immunity to damage).
+    ${missing.length ? `Couldn't find ${esc(missing.join(", "))} in your items or compendiums, so write the features in. ` : ""}${!missing.length && short ? `The fruit has only ${feats.length} feature${feats.length === 1 ? "" : "s"} to pick from: choose <b>Write my own feature…</b> for the rest. ` : ""}Each feature becomes an action on the weapon.</p>`, {
+    ok: "Save", width: 540,
+    onChange: form => { for (const div of form.querySelectorAll(".ddfc-custom")) div.hidden = form.querySelector(`[name="sel_${div.dataset.slot}"]`)?.value !== "custom"; },
+    validate: d => {
+      const picked = slots.map(s => d[`sel_${s.slot}`]).filter(v => v && v !== "custom");
+      if (new Set(picked).size < picked.length) return "Choose a different feature for each slot.";
+      const unnamed = slots.find(s => d[`sel_${s.slot}`] === "custom" && !d[`name_${s.slot}`]?.trim());
+      return unnamed ? `Name your ${unnamed.label} feature.` : "";
+    }
+  });
+  if (!r) return;
+  const features = slots.flatMap(s => {
+    const v = r[`sel_${s.slot}`];
+    if (!v) return [];
+    if (v === "custom") return [{ slot: s.slot, label: s.label, name: r[`name_${s.slot}`].trim(), text: r[`text_${s.slot}`] ?? "", html: textHtml(r[`text_${s.slot}`]) || "<p>(No description.)</p>", custom: true }];
+    const f = feats.find(x => x.key === v);
+    return f ? [{ slot: s.slot, label: s.label, key: f.key, name: f.name, html: f.html, custom: false }] : [];
+  });
+  await applyInfusion(w, { ...inf, features });
+  chat(actor, "Infusion Features", `<p><b>${esc(w.name)}</b>: ${features.map(f => `${esc(f.label)}: ${esc(f.name)}${f.custom ? " (custom)" : ""}`).join("; ") || "none chosen"}.</p>`);
+}
+
+/** Activities on the weapon for its chosen features (and the chooser), and the update that removes stale ones. */
+function featureActivities(w, inf, up) {
+  const want = {}, post = {};
+  if (featureSlots(w.actor, inf).length) {
+    const a = A("ifeatpick", "utility", "Infusion Features: Choose", { act: "none", img: "icons/sundries/scrolls/scroll-bound-green.webp", sort: 900 });
+    want[a._id] = a; post[a._id] = "infusionFeatures";
+  }
+  for (const [i, f] of (inf.proto ? [] : inf.features ?? []).entries()) {
+    const a = A(`ifeat${f.slot}`, "utility", `${f.label}: ${f.name}`, { img: "icons/magic/symbols/elements-air-earth-fire-water.webp", sort: 901 + i });
+    want[a._id] = a; post[a._id] = "infusionFeature";
+  }
+  for (const a of w.system.activities) if (a.id.startsWith(FEAT_PREFIX) && !want[a.id]) { up[`system.activities.-=${a.id}`] = null; up[`flags.${MODULE}.post.-=${a.id}`] = null; }
+  for (const [id, a] of Object.entries(want)) up[`system.activities.${id}`] = a;
+  for (const [id, h] of Object.entries(post)) up[`flags.${MODULE}.post.${id}`] = h;
+}
+
+/** A chosen feature used from the weapon: post its text. */
+export function useInfusionFeature(actor, weapon, activity) {
+  const f = (infusionOf(weapon)?.features ?? []).find(x => aid(`ifeat${x.slot}`) === activity.id);
+  if (f) chat(actor, `${f.label}: ${f.name}`, f.html);
 }

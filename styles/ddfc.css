@@ -27,3 +27,5 @@
 .ddfc-r-veryRare { color: #9b51e0; } .ddfc-r-legendary { color: #e08a1e; } .ddfc-r-variable { color: #c45; }
 .ddfc-drop { border: 2px dashed var(--color-border-light-2, #8886); border-radius: 5px; padding: .5em; margin: .2em 0 .4em; text-align: center; opacity: .8; font-size: var(--font-size-13, 13px); }
 .ddfc-drop.hover { border-color: var(--color-warm-2, #c9593f); opacity: 1; }
+.ddfc-custom textarea { width: 100%; min-height: 5em; }
+.ddfc-custom[hidden] { display: none; }
