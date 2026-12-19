@@ -18,5 +18,8 @@
   },
   "esmodules": ["scripts/main.mjs"],
   "styles": ["styles/ddfc.css"],
-  "socket": true
+  "socket": true,
+  "url": "https://github.com/JavaCd9/ddf-class-automation",
+  "manifest": "https://raw.githubusercontent.com/JavaCd9/ddf-class-automation/main/module.json",
+  "download": "https://github.com/JavaCd9/ddf-class-automation/releases/download/v0.5.1/ddf-class-automation.zip"
 }
