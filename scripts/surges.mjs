@@ -4,7 +4,7 @@
  * Qualities of a King owned, character level, Devil Fruit type), Haki tiers (Tier 2 needs 4 of that color, Tier 3 needs 6;
  * Amateur doesn't count) and "can be chosen multiple times".
  */
-import { MODULE, EXP_PACK, notify, esc, norm, formDialog, selectField, chat, gm, registerOp, activeGM } from "./common.mjs";
+import { MODULE, EXP_PACK, notify, esc, norm, formDialog, selectField, chat, gm, registerOp, activeGM, isPlayerCharacter, playerOf } from "./common.mjs";
 
 export const RARITIES = [
   { value: "common", label: "Common (Amateur Haki)" }, { value: "uncommon", label: "Uncommon" }, { value: "rare", label: "Rare" },
@@ -143,14 +143,14 @@ async function grantSurge(actor, c, rarity) {
 
 let socket = null;
 export function registerSurgeSocket(s) { socket = s; s?.register("ddfcPickSurge", pickSurge); }
-const ownerOf = actor => game.users.find(u => u.active && !u.isGM && actor.testUserPermission(u, "OWNER"));
+const ownerOf = actor => playerOf(actor);
 
 export async function awardSurge() {
   if (!game.user.isGM) return notify("Only the GM awards Spirit Surges.", "warn");
-  const pcs = game.actors.filter(a => a.type === "character" && a.hasPlayerOwner);
-  if (!pcs.length) return notify("No player characters.", "warn");
+  const pcs = game.actors.filter(isPlayerCharacter).sort((a, b) => a.name.localeCompare(b.name));
+  if (!pcs.length) return notify("No characters found (character sheets with a class, an owner or an assigned player).", "warn");
   const r = await formDialog("Award a Spirit Surge", `
-    <div class="ddfc-scroll">${pcs.map(a => `<div class="form-group"><label class="ddfc-check"><input type="checkbox" name="who" value="${a.id}"> ${esc(a.name)}</label>
+    <div class="ddfc-scroll">${pcs.map(a => `<div class="form-group"><label class="ddfc-check"><input type="checkbox" name="who" value="${a.id}"> ${esc(a.name)} <small>(${esc(playerOf(a)?.name ?? "you pick")})</small></label>
       <select name="fruit-${a.id}" title="Devil Fruit type (for Devil Fruit advancements)">${FRUITS.map(f => `<option value="${f.value}" ${fruitTypeOf(a) === f.value ? "selected" : ""}>${f.label}</option>`).join("")}</select></div>`).join("")}</div>
     ${selectField("rarity", "Rarity", RARITIES, "uncommon")}
     <p class="hint">Each player gets a list of the advancements they qualify for at this rarity. If they aren't online, you pick for them.</p>`, {

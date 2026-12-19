@@ -375,7 +375,8 @@ export function preRollDamage(config) {
 
 /** The user who should answer for an actor: an active owning player, else the active GM. */
 export function ownerUser(actor) {
-  return game.users.find(u => u.active && !u.isGM && actor.testUserPermission(u, "OWNER")) ?? activeGM();
+  return game.users.find(u => u.active && u.character?.id === actor.id)
+    ?? game.users.find(u => u.active && !u.isGM && actor.testUserPermission(u, "OWNER")) ?? activeGM();
 }
 let askSocket = null;
 export function registerAsk(socket) { askSocket = socket; }

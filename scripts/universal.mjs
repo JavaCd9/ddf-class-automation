@@ -3,7 +3,7 @@
  * the enabled ones to every player character (with the book text and automation) and removes the ones it added when they
  * are turned off. Features players added by hand are automated in place and never removed.
  */
-import { MODULE, EXP_PACK, notify, esc, norm, isResponsibleGM, formDialog } from "./common.mjs";
+import { MODULE, EXP_PACK, notify, esc, norm, isResponsibleGM, formDialog, isPlayerCharacter } from "./common.mjs";
 import { UNIVERSAL, EXTRA_REACTIONS } from "./specs.mjs";
 import { automate, sourceItems } from "./classes.mjs";
 
@@ -43,7 +43,7 @@ export class UniversalMenu extends foundry.applications.api.ApplicationV2 {
   async render() { openUniversalMenu(); return this; }
 }
 
-const targets = () => game.actors.filter(a => a.type === "character" && a.hasPlayerOwner);
+const targets = () => game.actors.filter(isPlayerCharacter);
 
 export async function syncAll() {
   let n = 0;
@@ -98,7 +98,7 @@ export async function syncActor(actor) {
 
 export function registerUniversalSync() {
   const timers = new Map();
-  const later = a => { clearTimeout(timers.get(a.id)); timers.set(a.id, setTimeout(() => { timers.delete(a.id); if (isResponsibleGM() && a.hasPlayerOwner && game.settings.get(MODULE, "universalAutoSync")) syncActor(a).catch(err => console.error(MODULE, err)); }, 3000)); };
+  const later = a => { clearTimeout(timers.get(a.id)); timers.set(a.id, setTimeout(() => { timers.delete(a.id); if (isResponsibleGM() && isPlayerCharacter(a) && game.settings.get(MODULE, "universalAutoSync")) syncActor(a).catch(err => console.error(MODULE, err)); }, 3000)); };
   Hooks.on("createActor", a => { if (a.type === "character") later(a); });
   Hooks.on("updateActor", (a, ch) => { if (a.type === "character" && ch.ownership) later(a); });
 }

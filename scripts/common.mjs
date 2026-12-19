@@ -274,3 +274,13 @@ export function hasLineOfSight(from, to) {
     return !backend.testCollision(from.center, to.center, { type: "sight", mode: "any" });
   } catch { return true; }
 }
+
+/**
+ * A player character: a character sheet that a player owns, that is assigned to a user, or that has a class. (Characters
+ * owned only by the GM, or by Assistant GM accounts, still count.)
+ */
+export const isPlayerCharacter = a => a?.type === "character"
+  && (a.hasPlayerOwner || game.users.some(u => u.character?.id === a.id) || a.items.some(i => i.type === "class"));
+/** The active user who plays this character (assigned character first, then an owning player), not counting this client's GM. */
+export const playerOf = a => game.users.find(u => u.active && u.id !== game.user.id && u.character?.id === a.id)
+  ?? game.users.find(u => u.active && !u.isGM && a.testUserPermission(u, "OWNER"));
