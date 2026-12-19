@@ -90,7 +90,9 @@ export const eid = key => ("ddfe" + key.replace(/[^A-Za-z0-9]/g, "") + "00000000
  * Midi optional bonus (a button offered on the roll): opt("execute", "damage.mwak", "@scale.warrior.execute", { label,
  * count: "turn" | "each-round" | "reaction" | "ItemUses.Name", countAlt, activation: condition, macro: "function.…" }).
  */
-export function opt(name, kind, value, { label, count, countAlt, activation, macro } = {}) {
+/** Midi optional bonus. hit: only offered when the attack hit a target ("when you hit"). */
+export function opt(name, kind, value, { label, count, countAlt, activation, macro, hit } = {}) {
+  if (hit) activation = activation ? `(${activation}) && !!ddfc?.api?.hit(workflow)` : "!!ddfc?.api?.hit(workflow)";
   const k = `flags.midi-qol.optional.${name}`;
   const out = [C(`${k}.${kind}`, "custom", value)];
   if (label) out.push(C(`${k}.label`, "custom", label));

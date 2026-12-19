@@ -23,12 +23,12 @@ At the top of the **Actors** sidebar, the GM sees three buttons:
 
 - **Upgrade D&DF Classes**: updates each chosen sheet in place. Matched by name, the class, subclass and class features get the book text and automation. Missing features are added. Each feature is linked to the class or subclass that grants it, so it appears in the correct section. Nothing else on the sheet changes. A report is whispered to the GM.
 - **Spirit Surge**: the GM picks characters and a rarity. Each player then gets a list containing only the Spiritual Advancements they qualify for:
-  - matching rarity (Common means Amateur Haki)
+  - the awarded rarity or lower (Common means Amateur Haki), each shown with its full book description
   - prerequisites met (linked advancements, Qualities of a King, character level, Devil Fruit type, spellcaster)
   - Haki tier rules: Tier 2 needs 4 advancements of that color and Tier 3 needs 6; Amateur doesn't count
   - not already taken, unless the advancement is repeatable
 
-  The pick is added to their sheet. If the player is offline, the GM picks.
+  The pick is added to their sheet and posted to chat with its description. If no player is online for that character, the GM picks.
 - **Universal Features**: turn Universal Features and Special Reactions on or off for every player character. The same menu is in *Module Settings*.
 
 The module also builds a world compendium, **D&DF Classes — Automated**, from the D&DF Expanded classes. Use it for new characters and for level-ups.

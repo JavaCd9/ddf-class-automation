@@ -59,6 +59,8 @@ Hooks.once("ready", async () => {
   for (const a of game.actors.filter(a => a.isOwner && a.type === "character")) {
     AU.syncConditions(a).catch(() => {});
     ensureDamageMacro(a).catch(() => {});
+    // Ki, Channel Divinity and similar costs on features added since the last load.
+    if (isResponsibleGM()) for (const it of a.items) if (it.flags?.[MODULE]?.targets) resolvePending(it).catch(err => console.error(MODULE, err));
   }
 });
 
@@ -137,7 +139,7 @@ Hooks.on("createItem", (item, opts, userId) => {
   soon(actor);
   if (item.flags?.[MODULE]?.key) ensureDamageMacro(actor).catch(() => {});
   // "@feature:Ki"-style consumption targets: fill this item's, and any item that was waiting for this one.
-  for (const it of actor.items) if (it.flags?.[MODULE]?.targets) resolvePending(it).catch(() => {});
+  for (const it of actor.items) if (it.flags?.[MODULE]?.targets) resolvePending(it).catch(err => console.error(MODULE, err));
   if (item.type === "spell" || item.type === "feat") resetSpellIndex();
 });
 Hooks.on("deleteItem", (item) => soon(item.actor));

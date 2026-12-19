@@ -3,13 +3,13 @@
  * classes (their text is the book's), and upgrades sheets in place: existing class features get the automation, missing
  * ones are added, and every feature is linked to the class or subclass that grants it so it shows in the right section.
  */
-import { MODULE, EXP_PACK, CLASS_PACK, notify, norm, esc } from "./common.mjs";
+import { MODULE, EXP_PACK, CLASS_PACK, notify, norm, esc, proficientWith } from "./common.mjs";
 import { CLASSES, CLASS_FEATURES, UNIVERSAL, classKey, FIGHTING_STYLES } from "./specs.mjs";
 import { aid, A, eid, passive } from "./activity.mjs";
 import { C } from "./common.mjs";
 
 /** Bump when the automation changes, so the compendium is rebuilt and sheets can be upgraded again. */
-export const AUTOMATION_VERSION = 1;
+export const AUTOMATION_VERSION = 2;
 
 /* ---------------------------------------------------------------- */
 /*  Source items (installed D&DF Expanded)                           */
@@ -315,6 +315,9 @@ export async function upgradeActor(actor) {
       }
     }
   }
+  for (const it of actor.items) if (it.flags?.[MODULE]?.targets) await resolvePending(it);
+  const notProf = actor.items.filter(i => i.type === "weapon" && i._source.system.proficient === 0 && proficientWith(actor, i)).map(i => i.name);
+  if (notProf.length) report.notes.push(`${notProf.join(", ")} ${notProf.length > 1 ? "are" : "is"} set to Not Proficient on the item, but this character is proficient, so attacks lose the proficiency bonus. Set Proficiency to Automatic on the weapon's Details tab.`);
   await fixSturdyBuild(actor, report);
   // AC set outright (Flat AC, or an effect overriding the AC value) drops bonuses such as Mariner or Fiendish Skin.
   const acOverrides = actor.items.filter(i => !i.flags?.[MODULE]?.key).flatMap(i => [...i.effects].filter(e => e.transfer && !e.disabled
@@ -339,8 +342,10 @@ export async function resolvePending(item) {
   const actor = item.actor;
   if (!pending || !actor) return;
   const up = {};
-  for (const [path, name] of Object.entries(pending)) {
+  // Saved as { "actId.index": name }, which Foundry expands to { actId: { index: name } }.
+  for (const [path, name] of Object.entries(foundry.utils.flattenObject(pending))) {
     const [actId, idx] = path.split(".");
+    if (typeof name !== "string" || idx === undefined) continue;
     const target = actor.items.find(x => x.type === "feat" && norm(x.name) === norm(name));
     const act = item.system.activities.get(actId);
     if (!target || !act) continue;

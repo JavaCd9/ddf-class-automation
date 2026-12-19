@@ -78,7 +78,13 @@ export function mainWeaponFormula(a) {
 }
 export function patchRollData() {
   const add = function (data) {
-    try { if (this.type === "character" || this.type === "npc") data.ddfc = { mainWeapon: mainWeaponFormula(this) }; } catch (err) { /* sheet still works */ }
+    try {
+      if (this.type === "character" || this.type === "npc") {
+        // Midi evaluates activation conditions in a sandbox that has the roll data but not globalThis, so the helpers ride along here.
+        data.ddfc = { mainWeapon: mainWeaponFormula(this), twoSlashing: twoSlashing(this), hasShield: hasShield(this) };
+        Object.defineProperty(data.ddfc, "api", { get: () => globalThis.DDFClasses, enumerable: false });
+      }
+    } catch (err) { /* sheet still works */ }
     return data;
   };
   if (globalThis.libWrapper) {
@@ -118,16 +124,38 @@ const isMonkWeapon = (actor, item) => {
   return base === "shortsword" || (t === "simpleM" && !p?.has?.("two") && !p?.has?.("hvy"));
 };
 export const DDF = {
+  /**
+   * The attack being made against this actor (by uuid) hits: for reactions such as Twin Peach Guard, where Midi passes no
+   * workflow to the condition. Looks up the in-progress attack that targets the actor.
+   */
+  attackHitsMe: uuid => {
+    const a = typeof uuid === "string" ? fromUuidSync(uuid) : uuid;
+    if (!a) return false;
+    const all = [...(globalThis.MidiQOL?.Workflow?.workflows?.values?.() ?? [])]
+      .filter(w => w.attackRoll && [...(w.targets ?? [])].some(t => t.actor?.uuid === a.uuid));
+    const w = all.find(x => !/Completed|Cleanup/.test(x.currentAction?.name ?? "")) ?? all.at(-1);
+    if (!w) return false;
+    if (w.isFumble) return false;
+    return !!w.isCritical || (w.attackTotal ?? -Infinity) >= (a.system.attributes.ac.value ?? Infinity);
+  },
+  /** The attack hit a target. Uses Midi's hit check, or attack total vs AC when Midi isn't checking hits. */
+  hit: w => {
+    if (!w) return false;
+    if (w.hitTargets?.size) return true;
+    if (w.isFumble) return false;
+    if (w.isCritical) return true;
+    return [...(w.targets ?? [])].some(t => (w.attackTotal ?? -Infinity) >= (t.actor?.system.attributes.ac.value ?? Infinity));
+  },
   twoSlashing: a => twoSlashing(a instanceof Actor ? a : a?.actor ?? game.actors.get(a?._id)),
   hasShield: a => hasShield(a instanceof Actor ? a : game.actors.get(a?._id) ?? a?.actor),
   monkAttack: w => !!w?.actor && w.activity?.actionType === "mwak" && isMonkWeapon(w.actor, w.item),
   kickAttack: w => /kick/i.test(w?.item?.name ?? ""),
   twinBladeAttack: w => !!w?.actor && w.activity?.actionType === "mwak" && (infusionOf(w.item)?.categories?.length ?? 0) >= 2,
   /** Deflect Projectile (class): a ranged weapon attack dealing bludgeoning, piercing or slashing (any type with Deflect Energy). */
-  deflectable: (w, actorData) => {
-    const actor = w?.targets ? [...w.targets].map(t => t.actor).find(a => a?.id === actorData?._id || a?.system === actorData) : null;
+  deflectable: (w, who) => {
+    const actor = typeof who === "string" ? fromUuidSync(who) : who instanceof Actor ? who : null;
     if (w?.activity?.actionType !== "rwak" && w?.activity?.actionType !== "rsak") return false;
-    const a = actor ?? game.actors.get(actorData?._id);
+    const a = actor;
     if (a && hasFeature(a, "Deflect Energy")) return true;
     if (w.activity.actionType !== "rwak") return false;
     const types = (w.damageRolls ?? []).map(r => r.options?.type);

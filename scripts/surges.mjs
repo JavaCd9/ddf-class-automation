@@ -10,10 +10,21 @@ export const RARITIES = [
   { value: "common", label: "Common (Amateur Haki)" }, { value: "uncommon", label: "Uncommon" }, { value: "rare", label: "Rare" },
   { value: "veryRare", label: "Very Rare" }, { value: "legendary", label: "Legendary" }
 ];
+/** Rarity order: a surge of a rarity lets you take an advancement of that rarity or lower. */
+const RANK = { common: 0, uncommon: 1, rare: 2, veryRare: 3, legendary: 4 };
+// Amateur Haki is the Common tier; "rarity equals your Devil Fruit's" (Evolutions) starts at Uncommon.
+const rankOf = c => (c.category === "amateur" ? 0 : c.rarity === "variable" ? 1 : RANK[c.rarity] ?? 0);
+const RARITY_NAME = { common: "Common", uncommon: "Uncommon", rare: "Rare", veryRare: "Very Rare", legendary: "Legendary", variable: "Rarity of your Devil Fruit" };
 const RARITY_WORD = { common: "common", uncommon: "uncommon", rare: "rare", "very rare": "veryRare", legendary: "legendary" };
 const FRUITS = [{ value: "", label: "None" }, { value: "paramecia", label: "Paramecia" }, { value: "zoan", label: "Zoan" }, { value: "logia", label: "Logia" }];
 const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const plain = s => strip(s).replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1");
+/** The book text, enriched; cross-references Foundry can't open (ids inside the D&DF adventure) become plain text. */
+const bookText = item => String(item.system.description.value ?? "").replace(/@UUID\[([^\]]+)\]\{([^}]*)\}/g,
+  (m, id, label) => (fromUuidSync(id, { relative: item, strict: false }) ? m : label));
+async function bookHtml(item) {
+  return foundry.applications.ux.TextEditor.implementation.enrichHTML(bookText(item), { relativeTo: item });
+}
 
 let CATALOG = null;
 /** Parse the "Expanded Spiritual Advancements" items into { item, category, color, rarity, tier, prereq, multi }. */
@@ -76,7 +87,7 @@ export function fruitTypeOf(actor) {
   return "";
 }
 
-/** The advancements this actor may take at this rarity, each with why it is allowed. */
+/** The advancements this actor may take with a surge of this rarity (that rarity or lower). */
 export async function eligible(actor, rarity) {
   const cat = await catalog();
   const counts = await hakiCounts(actor);
@@ -84,7 +95,7 @@ export async function eligible(actor, rarity) {
   const fruit = fruitTypeOf(actor);
   const casts = actor.items.some(i => i.type === "spell") || Object.values(actor.system.spells ?? {}).some(s => s.max > 0);
   return cat.filter(c => {
-    if (rarity === "common" ? c.category !== "amateur" : (c.category === "amateur" || (c.rarity !== rarity && c.rarity !== "variable"))) return false;
+    if (rankOf(c) > (RANK[rarity] ?? 0)) return false;
     if (!c.multi && owns(actor, c.name)) return false;
     if (c.levelRange && (level < c.levelRange[0] || level > c.levelRange[1])) return false;
     if (c.links.length && !(c.anyOf ? c.links.some(n => owns(actor, n)) : c.links.every(n => owns(actor, n)))) return false;
@@ -108,18 +119,18 @@ export async function pickSurge(actorUuid, rarity) {
   if (!actor) return null;
   const list = await eligible(actor, rarity);
   const label = RARITIES.find(r => r.value === rarity)?.label ?? rarity;
-  if (!list.length) { notify(`${actor.name} has no ${label} Spiritual Advancement they qualify for.`, "warn"); return null; }
+  if (!list.length) { notify(`${actor.name} has no Spiritual Advancement of ${label} rarity or lower that they qualify for.`, "warn"); return null; }
+  const descs = new Map(await Promise.all(list.map(async c => [c.item.id, await bookHtml(c.item)])));
   const groups = {};
   for (const c of list) (groups[c.category] ??= []).push(c);
   const counts = await hakiCounts(actor);
   const rows = Object.entries(groups).map(([cat, cs]) => `<fieldset><legend>${esc(CATEGORY_LABEL[cat] ?? cat)}${counts[cat] !== undefined ? ` — you have ${counts[cat]}` : ""}</legend>
-    ${cs.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name)).map(c => `<label class="ddfc-surge"><input type="radio" name="pick" value="${esc(c.item.id)}">
-      <span><b>${esc(c.name)}</b>${c.tier ? ` <i>Tier ${c.tier}</i>` : ""}${c.multi ? " <i>(repeatable)</i>" : ""}${c.rarity === "variable" ? " <i>(rarity varies)</i>" : ""}
-      ${c.prereqText ? `<br><small>Prerequisite: ${esc(c.prereqText)}</small>` : ""}</span>
-      <a class="ddfc-surge-info" data-uuid="${esc(c.item.uuid)}" title="Read"><i class="fas fa-book-open"></i></a></label>`).join("")}</fieldset>`).join("");
-  const r = await formDialog(`Spirit Surge — ${actor.name} (${label})`, `<p>Choose one Spiritual Advancement.</p><div class="ddfc-scroll">${rows}</div>`, {
-    ok: "Take it", width: 560, validate: d => (d.pick ? "" : "Choose an advancement."),
-    onChange: form => form.querySelectorAll(".ddfc-surge-info").forEach(a => { a.onclick = async ev => { ev.preventDefault(); (await fromUuid(a.dataset.uuid))?.sheet.render(true); }; })
+    ${cs.sort((a, b) => rankOf(b) - rankOf(a) || a.tier - b.tier || a.name.localeCompare(b.name)).map(c => `<div class="ddfc-surge-row"><label class="ddfc-surge"><input type="radio" name="pick" value="${esc(c.item.id)}">
+      <span><b>${esc(c.name)}</b> <span class="ddfc-rarity ddfc-r-${c.category === "amateur" ? "common" : c.rarity}">${esc(c.category === "amateur" ? "Common" : RARITY_NAME[c.rarity] ?? c.rarity)}</span>${c.tier ? ` <i>Tier ${c.tier}</i>` : ""}${c.multi ? " <i>(repeatable)</i>" : ""}
+      ${c.prereqText ? `<br><small>Prerequisite: ${esc(c.prereqText)}</small>` : ""}</span></label>
+      <details class="ddfc-surge-desc"><summary>Description</summary>${descs.get(c.item.id)}</details></div>`).join("")}</fieldset>`).join("");
+  const r = await formDialog(`Spirit Surge — ${actor.name} (${label})`, `<p>Choose one Spiritual Advancement of ${esc(label)} rarity or lower.</p><div class="ddfc-scroll">${rows}</div>`, {
+    ok: "Take it", width: 680, validate: d => (d.pick ? "" : "Choose an advancement.")
   });
   const pick = list.find(c => c.item.id === r?.pick);
   if (!pick) return null;
@@ -129,11 +140,15 @@ export async function pickSurge(actorUuid, rarity) {
 async function grantSurge(actor, c, rarity) {
   const data = c.item.toObject();
   delete data._id;
+  data.system.description.value = bookText(c.item);
   data.system.type = { value: "feat", subtype: "" };
   data._stats = { ...(data._stats ?? {}), compendiumSource: c.item.uuid };
   data.flags = { ...(data.flags ?? {}), [MODULE]: { surge: { rarity, takenAt: actor.system.details.level } } };
   await actor.createEmbeddedDocuments("Item", [data]);
-  chat(actor, "Spirit Surge", `<p>${esc(actor.name)} gains <b>${esc(c.name)}</b> (${esc(RARITIES.find(r => r.value === rarity)?.label ?? rarity)}).</p>`);
+  const own = c.category === "amateur" ? "Common" : RARITY_NAME[c.rarity] ?? c.rarity;
+  const surge = RARITIES.find(r => r.value === rarity)?.label ?? rarity;
+  const desc = await bookHtml(c.item);
+  chat(actor, "Spirit Surge", `<p>${esc(actor.name)} gains <b>${esc(c.name)}</b> (${esc(own)}) from a ${esc(surge)} Spirit Surge.</p><details class="ddfc-surge-desc" open><summary>Description</summary>${desc}</details>`);
   return c.name;
 }
 
@@ -153,7 +168,7 @@ export async function awardSurge() {
     <div class="ddfc-scroll">${pcs.map(a => `<div class="form-group"><label class="ddfc-check"><input type="checkbox" name="who" value="${a.id}"> ${esc(a.name)} <small>(${esc(playerOf(a)?.name ?? "you pick")})</small></label>
       <select name="fruit-${a.id}" title="Devil Fruit type (for Devil Fruit advancements)">${FRUITS.map(f => `<option value="${f.value}" ${fruitTypeOf(a) === f.value ? "selected" : ""}>${f.label}</option>`).join("")}</select></div>`).join("")}</div>
     ${selectField("rarity", "Rarity", RARITIES, "uncommon")}
-    <p class="hint">Each player gets a list of the advancements they qualify for at this rarity. If they aren't online, you pick for them.</p>`, {
+    <p class="hint">Each player gets a list of the advancements they qualify for at this rarity or lower. If they aren't online, you pick for them.</p>`, {
     ok: "Award", width: 480, validate: d => (d.who?.length ? "" : "Choose at least one character.")
   });
   if (!r) return;

@@ -2,7 +2,7 @@
   "id": "ddf-class-automation",
   "title": "D&DF Class Automation",
   "description": "Automates the Dungeons & Devilfruits Expanded classes (Warrior / Ryuo Samurai, Martial Artist / Black Leg Style, Priest / Infernal Domain, Devilforged / Devil Blade) with Midi-QOL, upgrades existing sheets in place, finds Priest spells by name, lets the GM award Spirit Surges and toggles Universal Features.",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "authors": [{ "name": "JavaCd9" }],
   "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
   "relationships": {

@@ -6,7 +6,7 @@ const DC = "8 + @prof + max(@abilities.str.mod, @abilities.dex.mod)";
 const WEAPON_TYPES = ["slashing", "piercing", "bludgeoning"];
 /** Midi condition: the attack is a melee weapon attack. */
 const MELEE_WEAPON = `workflow?.activity?.actionType === "mwak"`;
-const TWO_SLASHING = `globalThis.DDFClasses?.twoSlashing(workflow?.actor ?? actor)`;
+const TWO_SLASHING = `!!ddfc?.twoSlashing`;
 
 export const CLASS = {
   identifier: "warrior", name: "Warrior", subclasses: ["Ryuo Samurai"],
@@ -54,7 +54,7 @@ export const FEATURES = {
   "execute": {
     uses: { max: "@prof", per: "lr" },
     fx: [passive("Execute", opt("execute", "damage.mwak", "@scale.warrior.execute", {
-      label: "Execute (extra weapon damage)", count: "turn", countAlt: "ItemUses.Execute",
+      label: "Execute (extra weapon damage)", count: "each-turn", countAlt: "ItemUses.Execute", hit: true,
       activation: MELEE_WEAPON, macro: "function.DDFClasses.executeRider" }))]
   },
   "dashing strike": {
@@ -79,13 +79,13 @@ export const FEATURES = {
   "ryuo dice": { uses: { max: "@prof * 2", per: "lr" }, special: "ryuoInitiative" },
   "ryuo paradise waterfall": {
     fx: [passive("Paradise Waterfall", opt("paradisewaterfall", "damage.mwak", "@scale.ryuo-samurai.ryuo", {
-      label: "Paradise Waterfall (spend Ryuo Dice)", count: "every", countAlt: "ItemUses.Ryuo - Dice",
+      label: "Paradise Waterfall (spend Ryuo Dice)", count: "every", countAlt: "ItemUses.Ryuo - Dice", hit: true,
       activation: `${MELEE_WEAPON} && ${TWO_SLASHING}`, macro: "function.DDFClasses.paradiseWaterfall" }))]
   },
   "ryuo twin peach guard": {
     fx: [passive("Twin Peach Guard", [
       ...opt("twinpeachac", "ac", "@scale.ryuo-samurai.ryuo", { label: "Twin Peach Guard (Ryuo Die to AC)", count: "reaction", countAlt: "ItemUses.Ryuo - Dice",
-        activation: `${TWO_SLASHING} && (workflow?.attackTotal ?? workflow?.attackRoll?.total ?? 0) >= (actor?.attributes?.ac?.value ?? 0)` }),
+        activation: `!!target?.ddfc?.twoSlashing && !!target?.ddfc?.api?.attackHitsMe(targetActorUuid)` }),
       ...opt("twinpeachsave", "save.all", "@scale.ryuo-samurai.ryuo", { label: "Twin Peach Guard (Ryuo Die to the save)", count: "reaction", countAlt: "ItemUses.Ryuo - Dice", activation: TWO_SLASHING })])]
   },
   "ryuo gun quasi demon": {

@@ -34,7 +34,7 @@ export const UNIVERSAL = {
   },
   "flash step": {
     group: "reactions", label: "Flash Step", default: true, uses: { max: "@prof", per: "sr" },
-    acts: () => [A("flashstep", "utility", "Flash Step", { ...SR, itemUses: 1, useCond: `reaction === "isHit" && (actor.attributes?.movement?.walk ?? 30) > 0` })],
+    acts: () => [A("flashstep", "utility", "Flash Step", { ...SR, itemUses: 1, useCond: `reaction === "isHit" && (target?.attributes?.movement?.walk ?? 30) > 0` })],
     pre: { flashstep: "specialReaction" }, post: { flashstep: "flashStep" }
   },
   "parry blow": {
@@ -46,7 +46,7 @@ export const UNIVERSAL = {
   "shield bash": {
     group: "reactions", label: "Shield Bash", default: true, uses: { max: "@prof", per: "sr" },
     acts: () => [A("shieldbash", "attack", "Shield Bash", { ...SR, itemUses: 1, ability: "str", attackType: "melee", classification: "weapon", range: 5,
-      affects: ["creature", 1], includeBase: false, useCond: `reaction === "isHit" && globalThis.DDFClasses?.hasShield(actor)`,
+      affects: ["creature", 1], includeBase: false, useCond: `reaction === "isHit" && !!target?.ddfc?.hasShield`,
       damage: [{ number: 1, denomination: 4, bonus: "@mod", types: ["bludgeoning"], custom: { enabled: false, formula: "" }, scaling: { mode: "", number: null, formula: "" } }] })],
     pre: { shieldbash: "specialReaction" }, complete: { shieldbash: "shieldBashProne" }
   },

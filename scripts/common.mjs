@@ -284,3 +284,11 @@ export const isPlayerCharacter = a => a?.type === "character"
 /** The active user who plays this character (assigned character first, then an owning player), not counting this client's GM. */
 export const playerOf = a => game.users.find(u => u.active && u.id !== game.user.id && u.character?.id === a.id)
   ?? game.users.find(u => u.active && !u.isGM && a.testUserPermission(u, "OWNER"));
+
+/** Proficient with this weapon by the character's weapon proficiencies (ignores a "Not Proficient" override on the item). */
+export function proficientWith(actor, w) {
+  const set = actor?.system.traits?.weaponProf?.value ?? new Set();
+  const t = w.system.type?.value ?? "";
+  return (w.system.prof?.multiplier ?? 0) > 0 || set.has(w.system.type?.baseItem)
+    || set.has(t.startsWith("simple") ? "sim" : t.startsWith("martial") ? "mar" : t);
+}

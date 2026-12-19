@@ -3,7 +3,7 @@
  *   { categories: ["paramecia", "bodyEnhancer", …], fruits: [names], rarity, damageType, proto, twin, calibration, mods: [], orig: {…} }
  * Every change is recomputed from `orig` (the weapon before infusing), so it can be removed cleanly.
  */
-import { MODULE, notify, esc, classLevel, prof, mod, featureOf, subclassOf, formDialog, selectField, checkField, chat } from "./common.mjs";
+import { MODULE, notify, esc, classLevel, prof, mod, featureOf, subclassOf, formDialog, selectField, checkField, chat, proficientWith } from "./common.mjs";
 import { infusionOf, heldWeapons, isMelee, syncConditions } from "./automation.mjs";
 
 export const SUBTYPES = {
@@ -40,7 +40,7 @@ export async function applyInfusion(w, inf) {
   const orig = inf.orig;
   const subs = inf.categories.filter(c => SUBTYPES[c]).map(c => SUBTYPES[c]);
   const up = { [`flags.${MODULE}.infusion`]: inf };
-  up.name = `${orig.name} [${inf.proto ? `Proto ${inf.categories.join(" / ")}` : `Infused: ${inf.fruits.join(" + ")}`}]`;
+  up.name = `${orig.name} [${inf.proto ? `Proto ${inf.categories.map(c => c[0].toUpperCase() + c.slice(1)).join(" / ")}` : `Infused: ${inf.fruits.join(" + ")}`}]`;
   const props = new Set(orig.properties);
   if (!inf.proto) props.add("mgc");
   up["system.properties"] = [...props];
@@ -125,7 +125,7 @@ export async function infuseWeapon(actor) {
 }
 
 export async function protoWeapon(actor) {
-  const weapons = actor.items.filter(i => i.type === "weapon" && !infusionOf(i) && i.system.type?.value !== "natural" && i.system.proficient !== 0);
+  const weapons = actor.items.filter(i => i.type === "weapon" && !infusionOf(i) && i.system.type?.value !== "natural" && proficientWith(actor, i));
   if (!weapons.length) return notify("No weapon you are proficient with to make into a Proto Weapon.", "warn");
   const twinOK = !!subclassOf(actor, "devil-blade");
   const r = await formDialog("Proto Weapon", `${selectField("w", "Weapon", weapons.map(w => ({ value: w.id, label: w.name })), weapons[0].id)}

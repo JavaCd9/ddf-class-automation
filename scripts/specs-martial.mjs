@@ -5,8 +5,8 @@ import { A, part, passive, applied, opt, eid } from "./activity.mjs";
 const KI_DC = "8 + @prof + @abilities.wis.mod";
 const KI = "@feature:Ki";
 /** Midi condition: an unarmed strike or martial artist weapon attack. */
-const MONK_ATTACK = `globalThis.DDFClasses?.monkAttack(workflow)`;
-const KICK = `globalThis.DDFClasses?.kickAttack(workflow)`;
+const MONK_ATTACK = `!!ddfc?.api?.monkAttack(workflow)`;
+const KICK = `!!ddfc?.api?.kickAttack(workflow)`;
 
 export const CLASS = {
   identifier: "martial-artist", name: "Martial Artist", subclasses: ["Black Leg Style"],
@@ -39,7 +39,7 @@ export const FEATURES = {
   },
   "deflect projectile": {
     acts: () => [A("deflectmissile", "utility", "Deflect Projectile", { act: "reaction",
-      useCond: `reaction === "isDamaged" && globalThis.DDFClasses?.deflectable(workflow, actor)` })],
+      useCond: `reaction === "isDamaged" && !!target?.ddfc?.api?.deflectable(workflow, targetActorUuid)` })],
     post: { deflectmissile: "deflectProjectile" }
   },
   "ki fueled attack": { fx: [passive("Ki-Fueled Attack", opt("kifueled", "damage.mwak", "1d@scale.martial-artist.arts.faces", {
@@ -52,7 +52,7 @@ export const FEATURES = {
     acts: () => [A("heartchakra", "heal", "Heart Chakra", { itemUses: 2, itemUsesTarget: KI, heal: part("@scale.martial-artist.arts + @prof", ["healing"]) })]
   },
   "ki stunning strike": { fx: [passive("Stunning Strike", opt("stunningstrike", "damage.mwak", "function.DDFClasses.stunningStrike", {
-    label: "Stunning Strike (1 ki)", count: "every", countAlt: "ItemUses.Ki" }))] },
+    label: "Stunning Strike (1 ki)", count: "every", countAlt: "ItemUses.Ki", hit: true }))] },
   "ki focused aim": { fx: [passive("Focused Aim", [1, 2, 3].flatMap(n => opt(`focusedaim${n}`, "attack.all", "+2", {
     label: `Focused Aim: +2 (ki ${n} of 3)`, count: "every", countAlt: "ItemUses.Ki" })))] },
   "solar plexus chakra": { special: "solarPlexus" },

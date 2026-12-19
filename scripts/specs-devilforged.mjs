@@ -2,7 +2,7 @@
 import { C } from "./common.mjs";
 import { A, passive, opt } from "./activity.mjs";
 
-const TWIN = `globalThis.DDFClasses?.twinBladeAttack(workflow)`;
+const TWIN = `!!ddfc?.api?.twinBladeAttack(workflow)`;
 
 export const CLASS = {
   identifier: "devilforged", name: "Devilforged", subclasses: ["Devil Blade"],
@@ -67,7 +67,7 @@ export const FEATURES = {
   "dual lineage strike": {
     uses: { max: "@prof", per: "sr" },
     fx: [passive("Dual Lineage Strike", opt("duallineage", "damage.mwak", "function.DDFClasses.dualLineage", {
-      label: "Dual Lineage Strike", count: "turn", countAlt: "ItemUses.Dual Lineage Strike", activation: TWIN }))]
+      label: "Dual Lineage Strike", hit: true, count: "turn", countAlt: "ItemUses.Dual Lineage Strike", activation: TWIN }))]
   },
   "volatile fusion": {
     uses: { max: "@prof", per: "sr" },

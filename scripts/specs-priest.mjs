@@ -85,7 +85,7 @@ export const FEATURES = {
   "diabolic resilience": { fx: [passive("Diabolic Resilience", [C("system.traits.dr.value", "add", "fire"), C("system.traits.dr.value", "add", "necrotic")])],
     special: "diabolicResilience" },
   "unholy strike": { fx: [passive("Unholy Strike", opt("unholystrike", "damage.all", "(1 + floor(@classes.priest.levels / 14))d8[fire]", {
-    label: "Unholy Strike (fire)", count: "turn", activation: `["mwak","rwak"].includes(workflow?.activity?.actionType)` }))] },
+    label: "Unholy Strike (fire)", hit: true, count: "turn", activation: `["mwak","rwak"].includes(workflow?.activity?.actionType)` }))] },
   "hellfire": { special: "hellfire" }
 };
 
