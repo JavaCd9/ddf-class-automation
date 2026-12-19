@@ -41,7 +41,22 @@ Drag a Devil Fruit (from a compendium such as *Devil Fruits — Automated*, the 
 
 A fruit infused from the character's own sheet is consumed (removed). Compendium fruits are left as they are.
 
-After infusing, choose the weapon's **Fruit Effect** / **Substance Generation** and **Green Blood** features (Green Blood from level 3, a second at 11) from the fruit's own non-Awakening features, or pick **Write my own feature…** when the fruit doesn't have enough. Each becomes an action on the weapon; change them later with the weapon's **Infusion Features: Choose**.
+After infusing, choose the weapon's **Fruit Effect** / **Substance Generation** and **Green Blood** features (Green Blood from level 3, a second at 11) from the fruit's own non-Awakening features, or pick **Write my own feature…** when the fruit doesn't have enough. When the fruit is automated by *Devil Fruit Automation*, a feature picked from it gives the weapon the fruit's real automated actions (Hoya Hoya's **Genie Manifestation** really summons the genie); fruit charges they would spend come from your Devil Fruit Infusion Charges. Features you write yourself, and features of fruits that aren't automated, post their text to chat. Change the choices later with the weapon's **Infusion Features: Choose**.
+
+### Fruit Spells
+
+From 3rd level, an infused weapon with the Fruit Conduit property adds its fruit's spells to the Spells tab:
+- **Environment Altering, Substance Generator and Special Paramecia**: the fruit's whole spell list.
+- **Logia**: the spells you choose under Green Blood Infusion (2–4 cantrips and 1–6 spells, as the table allows). A chooser opens after infusing; change them with the weapon's **Logia Spells: Choose**.
+- **Body Enhancer Paramecia and Zoan**: none (no Fruit Conduit).
+
+The spell list is read from the automated fruit's spells and the spells its text links to (Awakenings left out). Nothing above your highest Fruit Spell level shows: 1st at 3rd level, 2nd at 5th, 3rd at 7th, 4th at 9th, 5th from 11th. Spells appear or go away when your Devilforged level changes and when an infusion is removed.
+
+Fruit Spells use Intelligence and no spell slots, cost Devil Fruit Infusion Charges equal to their level (cantrips are free), add the conduit's +1 or +2 to spell attack rolls, and can only be cast while you wield their weapon. Spells of a **Hoya Hoya** weapon are cast by the summoned genie (it concentrates on them); they're refused while the genie isn't out.
+
+## Attack add-ons
+
+**Execute** (Warrior, 5th level) and **Dual Lineage Strike** (Devil Blade) ask which effect to add with one button per effect and a separate **None** button. For Execute, None keeps your weapon's damage type.
 
 ## Weapon properties
 
@@ -57,6 +72,8 @@ The Priest Spell List feature has a **Choose Holy Powers** button. Spells are fo
 Spells that can't be found are shown greyed out. Domain spells are added as always prepared.
 
 ## Notes
+
+- **Stylish Boost**: kicks deal +2, and each later kick hit on the same creature adds another +2, until the end of your next turn.
 
 - Effects that the automation replaces are removed from the feature. The upgrade report lists them.
 - Midi-QOL must be set to auto-apply damage and effects for heals, buffs and damage reduction to land on their own.
