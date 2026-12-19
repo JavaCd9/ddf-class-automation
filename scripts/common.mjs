@@ -199,6 +199,24 @@ export async function formDialog(title, content, { ok = "Confirm", width = 460, 
   } catch (err) { console.warn(MODULE, err); return null; }
 }
 
+/**
+ * One button per choice, stacked, plus a separate "None" button. Resolves the chosen value, or "" for None (or if closed).
+ * choices: [{ value, label, hint? }]
+ */
+export async function choiceDialog(title, intro, choices, { none = "None" } = {}) {
+  try {
+    const r = await DialogV2().wait({
+      window: { title }, position: { width: 440 }, rejectClose: false, classes: ["ddfc-choice"],
+      content: `<div class="ddfc-dialog">${intro ?? ""}</div>`,
+      buttons: [
+        ...choices.map((c, i) => ({ action: `choice${i}`, label: c.label, callback: () => c.value })),
+        { action: "none", label: none, icon: "fas fa-ban", callback: () => "" }
+      ]
+    });
+    return r ?? "";
+  } catch (err) { console.warn(MODULE, err); return ""; }
+}
+
 export async function confirm(title, content) {
   try { return !!(await DialogV2().confirm({ window: { title }, content: `<div class="ddfc-dialog">${content}</div>`, rejectClose: false })); }
   catch { return false; }

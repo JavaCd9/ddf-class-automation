@@ -29,3 +29,7 @@
 .ddfc-drop.hover { border-color: var(--color-warm-2, #c9593f); opacity: 1; }
 .ddfc-custom textarea { width: 100%; min-height: 5em; }
 .ddfc-custom[hidden] { display: none; }
+/* Choice prompts (Execute, Dual Lineage Strike): one button per option, stacked, with a separate None button. */
+.ddfc-choice .form-footer { flex-direction: column; gap: 4px; }
+.ddfc-choice .form-footer button { width: 100%; }
+.ddfc-choice .form-footer button[data-action="none"] { margin-top: 8px; border-style: dashed; opacity: 0.9; }

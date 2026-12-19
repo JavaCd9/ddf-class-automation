@@ -3,7 +3,7 @@
  * Midi optional-bonus riders (Execute, Paradise Waterfall, Stunning Strike, Dual Lineage Strike), ally reactions
  * (Interception, Protection), auras, initiative and dying triggers.
  */
-import { MODULE, notify, esc, norm, mflag, classLevel, prof, mod, featureOf, hasFeature, strDexDC, kiDC, gm, registerOp, formDialog, confirm,
+import { MODULE, notify, esc, norm, mflag, classLevel, prof, mod, featureOf, hasFeature, strDexDC, kiDC, gm, registerOp, formDialog, confirm, choiceDialog,
   selectField, chat, tokenOf, distance, isResponsibleGM, activeGM, eff, C } from "./common.mjs";
 
 /* ---------------------------------------------------------------- */
@@ -193,12 +193,12 @@ export async function damageBonus({ actor, workflow } = {}) {
   // Stylish Boost: +2 on unarmed kicks, +2 more for each later kick hit on the same creature.
   const boost = actor.effects.find(e => e.flags?.[MODULE]?.stylish && !e.disabled);
   if (hit && boost && /kick/i.test(item?.name ?? "")) {
-    const target = [...workflow.hitTargets][0]?.document?.uuid;
-    const counts = foundry.utils.deepClone(boost.flags[MODULE].stylish.hits ?? {});
-    const n = (counts[target] ?? 0) + 1;
-    counts[target] = n;
-    add(2 * n, "Stylish Boost");
-    await boost.update({ [`flags.${MODULE}.stylish.hits`]: counts });
+    // Counted per token id: a token uuid has dots, which Foundry would expand into nested flags (so the count never grew).
+    const target = [...workflow.hitTargets][0]?.document?.id;
+    const counts = Object.fromEntries(Object.entries(foundry.utils.flattenObject(boost.flags[MODULE].stylish.hits ?? {})).map(([k, v]) => [k.split(".").pop(), v]));
+    const n = (Number(counts[target]) || 0) + 1;
+    add(2 * n, n > 1 ? `Stylish Boost (hit ${n} on this creature)` : "Stylish Boost");
+    if (target) await boost.update({ [`flags.${MODULE}.stylish.hits.${target}`]: n });
   }
   // Devilforged: Zoan Armament / Paramecia Proto (+INT once per turn), Aggression Calibration and Strength Modification (+PB once per turn).
   const inf = infusionOf(item);
@@ -251,9 +251,9 @@ export async function executeRider({ actor, workflow, args } = {}) {
   const owned = Object.entries(EXECUTE_RIDERS).filter(([k]) => actor.items.some(i => norm(i.name) === k));
   const weaponType = workflow?.defaultDamageType ?? damageTypes(workflow?.item)[0] ?? "slashing";
   if (classLevel(actor, "warrior") < 5 || !owned.length) return `${dice}[${weaponType}]`;
-  const pick = await formDialog("Execute", selectField("rider", "Effect", [{ value: "", label: "None (weapon damage)" },
-    ...owned.map(([k, r]) => ({ value: k, label: `${r.label} (${r.type})` }))], ""), { ok: "Execute" });
-  const rider = pick?.rider ? EXECUTE_RIDERS[pick.rider] : null;
+  const pick = await choiceDialog("Execute", "<p>Add an effect to this Execute? Its damage becomes that effect's type.</p>",
+    owned.map(([k, r]) => ({ value: k, label: `${r.label} (${r.type})` })), { none: `None (${weaponType} damage)` });
+  const rider = pick ? EXECUTE_RIDERS[pick] : null;
   if (!rider) return `${dice}[${weaponType}]`;
   const target = [...(workflow?.hitTargets ?? [])][0];
   if (target) setTimeout(() => applyExecute(actor, target, rider).catch(err => console.error(MODULE, err)), 50);
@@ -342,11 +342,12 @@ export async function stunningStrike({ actor, workflow } = {}) {
 
 /** Dual Lineage Strike: choose Split Impact, Hybrid Effect or Crossed Conduit. */
 export async function dualLineage({ actor, workflow } = {}) {
-  const pick = await formDialog("Dual Lineage Strike", selectField("mode", "Effect", [
+  const mode = await choiceDialog("Dual Lineage Strike", "<p>Choose an effect for this hit.</p>", [
     { value: "split", label: "Split Impact (2 × INT to another creature within 5 ft)" },
     { value: "hybrid", label: "Hybrid Effect (activate a fruit effect; +PB damage)" },
-    { value: "crossed", label: "Crossed Conduit (a cantrip in place of your next attack)" }], "split"), { ok: "Strike" });
-  if (!pick) return "0";
+    { value: "crossed", label: "Crossed Conduit (a cantrip in place of your next attack)" }]);
+  if (!mode) return "0";
+  const pick = { mode };
   const self = tokenOf(actor), primary = [...(workflow?.hitTargets ?? [])][0];
   if (pick.mode === "split") {
     const near = canvas.tokens.placeables.filter(t => t.actor && t !== self && t !== primary && self && distance(t, self) <= 5);
