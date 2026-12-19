@@ -41,6 +41,8 @@ Drag a Devil Fruit (from a compendium such as *Devil Fruits — Automated*, the 
 
 A fruit infused from the character's own sheet is consumed (removed). Compendium fruits are left as they are.
 
+After infusing, choose the weapon's **Fruit Effect** / **Substance Generation** and **Green Blood** features (Green Blood from level 3, a second at 11) from the fruit's own non-Awakening features, or pick **Write my own feature…** when the fruit doesn't have enough. Each becomes an action on the weapon; change them later with the weapon's **Infusion Features: Choose**.
+
 ## Weapon properties
 
 The D&DF Expanded weapon properties (Concealed, Concussing, Defensive, Finisher, Push, Ricochet) can be ticked on any weapon's Details tab. **Defensive** is automated: each Defensive weapon you have equipped gives +1 AC. The others are labels for now.
