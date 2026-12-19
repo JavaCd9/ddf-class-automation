@@ -191,6 +191,7 @@ export const HANDLERS = {
   bindInfusionSpells: actor => DF.bindInfusionSpells(actor),
   infusionFeatures: (actor, item) => DF.infusionFeatures(actor, item?.type === "weapon" ? item : null),
   infusionFeature: (actor, item, activity) => DF.useInfusionFeature(actor, item, activity),
+  logiaSpells: (actor, item) => DF.chooseLogiaSpells(actor, item?.type === "weapon" ? item : null),
   protoWeapon: actor => DF.protoWeapon(actor),
   devilSwap: actor => DF.devilSwap(actor),
   fieldCalibration: actor => DF.fieldCalibration(actor),

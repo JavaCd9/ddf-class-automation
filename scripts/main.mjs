@@ -63,6 +63,8 @@ Hooks.once("ready", async () => {
     // Ki, Channel Divinity and similar costs on features added since the last load.
     if (isResponsibleGM()) for (const it of a.items) if (it.flags?.[MODULE]?.targets) resolvePending(it).catch(err => console.error(MODULE, err));
     // Infused weapons whose chosen fruit features aren't linked to the fruit's automated actions yet.
+    // Fruit Spells of infused weapons (added since the last load, or after an update).
+    if (isResponsibleGM() && classLevel(a, "devilforged") >= 3) DF.syncInfusionSpells(a);
     if (isResponsibleGM()) for (const w of a.items) if (w.flags?.[MODULE]?.infusion?.features?.some(f => !f.custom && f.acts === undefined)) DF.applyInfusion(w, w.flags[MODULE].infusion).catch(err => console.error(MODULE, err));
   }
 });
@@ -74,7 +76,18 @@ Hooks.once("ready", async () => {
 const handlerFor = (activity, phase) => mflag(activity?.item)?.[phase]?.[activity?.id];
 const fail = err => { console.error(MODULE, err); notify(err.message, "error"); };
 
+// A Devilforged level change can unlock (or remove) Fruit Spells of a higher level.
+Hooks.on("updateItem", (item, changes) => {
+  if (item.type === "class" && item.system.identifier === "devilforged" && "levels" in (changes.system ?? {}) && item.actor && isResponsibleGM()) DF.syncInfusionSpells(item.actor);
+});
+
 Hooks.on("dnd5e.preUseActivity", (activity) => {
+  // Fruit Spells only work while you wield the weapon they come from.
+  const fromWeapon = activity?.item?.flags?.[MODULE]?.infusionWeapon;
+  if (fromWeapon && activity.actor) {
+    const w = activity.actor.items.get(fromWeapon);
+    if (!w?.system.equipped) { notify(`Wield ${w?.name ?? "the infused weapon"} to cast ${activity.item.name} through it.`, "warn"); return false; }
+  }
   const name = handlerFor(activity, "pre");
   if (!name || !activity.actor) return;
   if (PRE[name]?.(activity.actor, activity.item, activity) === false) return false;

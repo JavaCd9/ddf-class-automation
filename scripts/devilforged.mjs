@@ -68,6 +68,7 @@ export async function applyInfusion(w, inf) {
     up[`system.activities.${atk.id}.attack.bonus`] = inf.calibration === "control" ? `${orig.attackBonus ? orig.attackBonus + " + " : ""}1` : (orig.attackBonus ?? "");
   }
   await w.update(up);
+  await syncInfusionSpells(w.actor);
 }
 
 function snapshot(w) {
@@ -189,6 +190,7 @@ export async function infuseWeapon(actor, { fruits = [] } = {}) {
   chat(actor, "Infuse Devil Fruit", `<p>${esc(inf.fruits.join(" and "))} sealed into <b>${esc(inf.orig.name)}</b> (${types.map(t => SUBTYPES[t].label).join(" + ")}).</p>`);
   const infused = actor.items.get(w.id);
   if (featureSlots(actor, infusionOf(infused)).length) await infusionFeatures(actor, infused);
+  if (infusionOf(infused)?.categories.includes("logia") && logiaLimits(L)) await chooseLogiaSpells(actor, actor.items.get(w.id));
 }
 
 export async function protoWeapon(actor) {
@@ -218,6 +220,7 @@ export async function removeInfusion(actor) {
   if (!w) return;
   const fruits = infusionOf(w).fruits;
   await restore(w);
+  await syncInfusionSpells(actor);
   await syncConditions(actor);
   if (fruits?.length) chat(actor, "Infusion Removed", `<p>${esc(fruits.join(" and "))} ${subclassOf(actor, "devil-blade") && fruits.length > 1 ? "reconstitute" : "disappear"} from ${esc(w.name)}.</p>`);
 }
@@ -477,6 +480,10 @@ function featureActivities(w, inf, up) {
     const a = A("ifeatpick", "utility", "Infusion Features: Choose", { act: "none", img: "icons/sundries/scrolls/scroll-bound-green.webp", sort: 900 });
     want[a._id] = a; post[a._id] = "infusionFeatures";
   }
+  if (!inf.proto && inf.categories.includes("logia") && classLevel(w.actor, "devilforged") >= 3) {
+    const a = A("ifeatlogia", "utility", "Logia Spells: Choose", { act: "none", img: "icons/sundries/books/book-red-exclamation.webp", sort: 899 });
+    want[a._id] = a; post[a._id] = "logiaSpells";
+  }
   let sort = 901;
   for (const f of inf.proto ? [] : inf.features ?? []) {
     if (f.acts?.length) {
@@ -502,4 +509,112 @@ function featureActivities(w, inf, up) {
 export function useInfusionFeature(actor, weapon, activity) {
   const f = (infusionOf(weapon)?.features ?? []).find(x => aid(`ifeat${x.slot}`) === activity.id);
   if (f) chat(actor, `${f.label}: ${f.name}`, f.html);
+}
+
+/* ---------------------------------------------------------------- */
+/*  Fruit Spells: weapons with the Fruit Conduit property             */
+/* ---------------------------------------------------------------- */
+
+/** Green Blood Infusion, Logia table: [devilforged level, cantrips, spells, highest spell level]. */
+const LOGIA_TABLE = [[17, 4, 6, 5], [11, 3, 5, 5], [9, 2, 4, 4], [7, 2, 3, 3], [5, 2, 2, 2], [3, 2, 1, 1]];
+export const logiaLimits = L => { const r = LOGIA_TABLE.find(([l]) => L >= l); return r ? { cantrips: r[1], spells: r[2], maxLevel: r[3] } : null; };
+/** Spell attack bonus of a weapon's Fruit Conduit (+1 or +2), 0 when it has none. */
+const conduitOf = inf => Math.max(0, ...inf.categories.map(c => SUBTYPES[c]?.conduit ?? 0));
+
+/** A fruit's spell list: its automated cast activities and the spells its text links to (Awakenings left out). */
+async function fruitSpellList(fruit, name) {
+  const out = new Map();
+  const add = async uuid => { const s = await fromUuid(uuid).catch(() => null); if (s?.type === "spell" && !out.has(s.name.toLowerCase())) out.set(s.name.toLowerCase(), s); };
+  const auto = await automatedFruit(fruit, name);
+  for (const src of [auto, fruit].filter(Boolean)) {
+    for (const a of src.system.activities ?? []) if (a.type === "cast" && a.spell?.uuid && !/awaken/i.test(a.name)) await add(a.spell.uuid);
+    const html = String(src.system.description?.value ?? "");
+    const cut = html.search(/<strong>\s*Awakening/i);
+    for (const m of (cut >= 0 ? html.slice(0, cut) : html).matchAll(/@UUID\[([^\]]+)\]/g)) await add(m[1]);
+  }
+  return [...out.values()];
+}
+async function weaponSpellList(inf) {
+  const seen = new Map();
+  for (const f of await fruitsOf(inf)) for (const s of await fruitSpellList(f.item, f.name)) if (!seen.has(s.name.toLowerCase())) seen.set(s.name.toLowerCase(), s);
+  return [...seen.values()].sort((a, b) => a.system.level - b.system.level || a.name.localeCompare(b.name));
+}
+
+/** A spell cast through an infused weapon: Intelligence, Infusion Charges equal to its level, the conduit's spell attack bonus. */
+function conduitSpell(s, w, pool, bonus) {
+  const d = s.toObject();
+  delete d._id; delete d.folder;
+  d.system.method = "innate"; d.system.prepared = 2; d.system.ability = "int";
+  const lvl = Number(d.system.level) || 0;
+  for (const a of Object.values(d.system.activities ?? {})) {
+    a.consumption ??= {};
+    a.consumption.spellSlot = false;
+    a.consumption.scaling = { allowed: false, max: "" };
+    a.consumption.targets = (a.consumption.targets ?? []).filter(t => t.type !== "spellSlots" && t.type !== "itemUses");
+    if (lvl > 0 && pool) a.consumption.targets.push({ type: "itemUses", target: pool.id, value: String(lvl), scaling: { mode: "", formula: "" } });
+    if (a.attack && bonus) a.attack.bonus = [a.attack.bonus, String(bonus)].filter(Boolean).join(" + ");
+  }
+  d.system.description.value = `<p><em>Fruit Spell: cast through ${esc(w.name)} while you wield it${lvl ? `, for ${lvl} Devil Fruit Infusion Charge${lvl > 1 ? "s" : ""}` : ""}. Intelligence; +${bonus} to its spell attack rolls.</em></p>${d.system.description.value ?? ""}`;
+  d.flags = { ...(d.flags ?? {}), [MODULE]: { ...(d.flags?.[MODULE] ?? {}), infusionSpell: true, infusionWeapon: w.id, infusionSpellName: s.name } };
+  d._stats = { ...(d._stats ?? {}), compendiumSource: s.uuid };
+  return d;
+}
+
+const syncing = new Map();
+/**
+ * Keep the sheet's Fruit Spells in step with the infused weapons (Devil Fruit Infusion Charges, 3rd level): every spell of a
+ * Paramecia Fruit Conduit's fruit, and the chosen Logia Spells of a Logia weapon. Spells of weapons no longer infused go away.
+ */
+export function syncInfusionSpells(actor) {
+  const run = (syncing.get(actor.uuid) ?? Promise.resolve()).then(() => doSync(actor)).catch(err => console.error(MODULE, err));
+  syncing.set(actor.uuid, run);
+  return run;
+}
+async function doSync(actor) {
+  const L = classLevel(actor, "devilforged");
+  const pool = featureOf(actor, "Infuse Devil Fruit");
+  // Nothing above your highest Fruit Spell level (1st at 3rd level … 5th at 11th).
+  const maxLevel = logiaLimits(L)?.maxLevel ?? 0;
+  const want = new Map();
+  if (L >= 3) for (const w of actor.items.filter(i => infusionOf(i) && !infusionOf(i).proto)) {
+    const inf = infusionOf(w), bonus = conduitOf(inf);
+    if (!bonus) continue;
+    let list = (await weaponSpellList(inf)).filter(s => (Number(s.system.level) || 0) <= maxLevel);
+    if (inf.categories.includes("logia")) { const chosen = new Set(inf.logiaSpells ?? []); list = list.filter(s => chosen.has(s.name)); }
+    for (const s of list) want.set(`${w.id}|${s.name}`, { w, s, bonus });
+  }
+  const have = actor.items.filter(i => i.flags?.[MODULE]?.infusionWeapon);
+  const key = i => `${i.flags[MODULE].infusionWeapon}|${i.flags[MODULE].infusionSpellName}`;
+  const stale = have.filter(i => !want.has(key(i))).map(i => i.id);
+  if (stale.length) await actor.deleteEmbeddedDocuments("Item", stale);
+  const kept = new Set(have.filter(i => want.has(key(i))).map(key));
+  const add = [...want.entries()].filter(([k]) => !kept.has(k)).map(([, v]) => conduitSpell(v.s, v.w, pool, v.bonus));
+  if (add.length) await actor.createEmbeddedDocuments("Item", add);
+}
+
+/** Green Blood Infusion (Logia): choose the weapon's Logia Spells from the fruit's spell list, as the table allows. */
+export async function chooseLogiaSpells(actor, weapon = null) {
+  const L = classLevel(actor, "devilforged"), lim = logiaLimits(L);
+  if (!lim) return notify("Logia Spells come with Green Blood Infusion at 3rd level.", "warn");
+  let w = weapon && infusionOf(weapon)?.categories.includes("logia") && !infusionOf(weapon).proto ? weapon : null;
+  if (!w) {
+    const list = actor.items.filter(i => infusionOf(i)?.categories.includes("logia") && !infusionOf(i).proto);
+    if (!list.length) return notify("You have no Logia-infused weapon.", "warn");
+    if (list.length === 1) w = list[0];
+    else { const p = await formDialog("Logia Spells", selectField("w", "Weapon", list.map(x => ({ value: x.id, label: x.name })), list[0].id), { ok: "Next" }); w = list.find(x => x.id === p?.w); if (!w) return; }
+  }
+  const inf = infusionOf(w), all = await weaponSpellList(inf);
+  if (!all.length) return notify(`No spells found on ${inf.fruits.join(" and ")}'s spell list.`, "warn");
+  const have = new Set(inf.logiaSpells ?? []);
+  const cantrips = all.filter(s => !s.system.level), spells = all.filter(s => s.system.level > 0 && s.system.level <= lim.maxLevel);
+  const opt = s => ({ value: s.name, label: `${s.name}${s.system.level ? ` (level ${s.system.level}: ${s.system.level} charge${s.system.level > 1 ? "s" : ""})` : ""}`, checked: have.has(s.name) });
+  const r = await formDialog(`Logia Spells — ${w.name}`, `${cantrips.length ? checkField("c", `Cantrips (choose ${lim.cantrips})`, cantrips.map(opt)) : ""}
+    ${spells.length ? checkField("s", `Logia Spells (choose ${lim.spells}, up to level ${lim.maxLevel})`, spells.map(opt)) : ""}
+    <p class="hint">Cast them while you wield the weapon, spending Devil Fruit Infusion Charges equal to the spell's level.</p>`, {
+    ok: "Save", width: 500,
+    validate: d => ((d.c?.length ?? 0) > lim.cantrips ? `Choose at most ${lim.cantrips} cantrips.` : (d.s?.length ?? 0) > lim.spells ? `Choose at most ${lim.spells} Logia Spells.` : "")
+  });
+  if (!r) return;
+  await applyInfusion(w, { ...inf, logiaSpells: [...(r.c ?? []), ...(r.s ?? [])] });
+  chat(actor, "Logia Spells", `<p><b>${esc(w.name)}</b>: ${[...(r.c ?? []), ...(r.s ?? [])].map(esc).join(", ") || "none"}.</p>`);
 }
