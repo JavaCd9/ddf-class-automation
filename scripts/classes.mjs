@@ -29,7 +29,8 @@ export async function sourceItems() {
   return SOURCE;
 }
 
-const advList = item => Object.values(item.system?.advancement ?? {});
+// A live item's system.advancement is an AdvancementCollection (Object.values gives nothing); read the stored data instead.
+const advList = item => Object.values(item?._source?.system?.advancement ?? item?.system?.advancement ?? {});
 const idFromUuid = uuid => String(uuid ?? "").split(".").pop();
 
 /** The class definition, source class item, subclass items and the features each grants by level. */
@@ -219,6 +220,61 @@ async function linkFeature(actor, owner, item, level, sourceUuid, report) {
   if (!shownBefore) report.linked.push(`${item.name} → ${owner.name}`);
 }
 
+/**
+ * Earlier versions couldn't see a class's existing advancements, so every upgrade added another copy of each scale value and
+ * another one-feature "Features" grant. Keep one scale per identifier, fold the extra grants back into the book's grant for
+ * that level (or one grant per level), and drop links to features that are gone.
+ */
+async function cleanAdvancements(actor, owner, report) {
+  const list = advList(owner);
+  const up = {}, origins = new Map(), seenScale = new Set();
+  let removed = 0;
+  for (const a of list) {
+    if (a.type !== "ScaleValue" || !a.configuration?.identifier) continue;
+    if (seenScale.has(a.configuration.identifier)) { up[`system.advancement.-=${a._id}`] = null; removed++; }
+    else seenScale.add(a.configuration.identifier);
+  }
+  const grants = list.filter(a => a.type === "ItemGrant");
+  const added = new Map(grants.map(a => [a._id, { ...(a.value?.added ?? {}) }]));
+  const keepFor = new Map(); // level → grant id that holds our links
+  for (const a of grants) {
+    const ours = !(a.configuration?.items ?? []).length;
+    const lvl = Number(a.level);
+    for (const [id, uuid] of Object.entries(a.value?.added ?? {})) {
+      if (!actor.items.get(id)) { delete added.get(a._id)[id]; continue; }
+      if (!ours) continue;
+      const book = grants.find(g => Number(g.level) === lvl && (g.configuration?.items ?? []).length
+        && (g.value?.added?.[id] || g.configuration.items.some(r => r.uuid === uuid)));
+      const target = book?._id ?? keepFor.get(lvl) ?? a._id;
+      if (!book && !keepFor.has(lvl)) keepFor.set(lvl, a._id);
+      if (target !== a._id) { added.get(target)[id] = uuid; delete added.get(a._id)[id]; }
+      origins.set(id, target);
+    }
+  }
+  for (const a of grants) {
+    const now = added.get(a._id), before = a.value?.added ?? {};
+    const ours = !(a.configuration?.items ?? []).length;
+    if (ours && !Object.keys(now).length) { up[`system.advancement.-=${a._id}`] = null; removed++; continue; }
+    if (Object.keys(now).length !== Object.keys(before).length || Object.keys(now).some(k => !before[k])) {
+      up[`system.advancement.${a._id}.value.-=added`] = null;
+      up[`system.advancement.${a._id}.value.added`] = now;
+    }
+  }
+  if (!Object.keys(up).length) return;
+  // Remove first (a "-=" and a set of the same key in one update don't mix), then write the merged links.
+  const dels = Object.fromEntries(Object.entries(up).filter(([k]) => k.includes(".-=")));
+  const sets = Object.fromEntries(Object.entries(up).filter(([k]) => !k.includes(".-=")));
+  if (Object.keys(dels).length) await owner.update(dels);
+  if (Object.keys(sets).length) await owner.update(sets);
+  for (const [id, advId] of origins) {
+    const it = actor.items.get(id);
+    if (!it || it.getFlag("dnd5e", "advancementOrigin") === `${owner.id}.${advId}`) continue;
+    const root = owner.type === "subclass" ? (owner.getFlag("dnd5e", "advancementRoot") ?? `${owner.id}.${advId}`) : `${owner.id}.${advId}`;
+    await it.update({ "flags.dnd5e.advancementOrigin": `${owner.id}.${advId}`, "flags.dnd5e.advancementRoot": root });
+  }
+  if (removed) report.notes.push(`Removed ${removed} duplicate advancement${removed === 1 ? "" : "s"} left by earlier upgrades from ${owner.name}.`);
+}
+
 /** Consumption targets that name an item (or point at a deleted one) are pointed at the item with that name. */
 async function repairTargets(actor, item) {
   const up = {};
@@ -297,6 +353,8 @@ export async function upgradeActor(actor) {
       used.add(item.id);
       await linkFeature(actor, owner, item, g.level, packUuid, report);
     }
+    await cleanAdvancements(actor, cls, report);
+    if (sub) await cleanAdvancements(actor, sub, report);
     // Fighting styles picked from the Warrior's choice list (or added by hand).
     if (def.identifier === "warrior") {
       for (const it of actor.items.filter(i => i.type === "feat" && FIGHTING_STYLES.includes(classKey(i.name)) && !used.has(i.id))) {
