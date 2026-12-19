@@ -62,6 +62,8 @@ Hooks.once("ready", async () => {
     ensureDamageMacro(a).catch(() => {});
     // Ki, Channel Divinity and similar costs on features added since the last load.
     if (isResponsibleGM()) for (const it of a.items) if (it.flags?.[MODULE]?.targets) resolvePending(it).catch(err => console.error(MODULE, err));
+    // Infused weapons whose chosen fruit features aren't linked to the fruit's automated actions yet.
+    if (isResponsibleGM()) for (const w of a.items) if (w.flags?.[MODULE]?.infusion?.features?.some(f => !f.custom && f.acts === undefined)) DF.applyInfusion(w, w.flags[MODULE].infusion).catch(err => console.error(MODULE, err));
   }
 });
 

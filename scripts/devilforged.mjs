@@ -38,6 +38,7 @@ const attackOf = w => w.system.activities.find(a => a.type === "attack");
 
 /** Recompute a weapon from its original data and its infusion. */
 export async function applyInfusion(w, inf) {
+  inf = await linkFeatures(w.actor, inf);
   const orig = inf.orig;
   const subs = inf.categories.filter(c => SUBTYPES[c]).map(c => SUBTYPES[c]);
   const up = { [`flags.${MODULE}.infusion`]: inf };
@@ -81,8 +82,8 @@ async function restore(w) {
   if (!inf) return;
   const o = inf.orig, atk = attackOf(w);
   const up = { name: o.name, "system.properties": o.properties, "system.magicalBonus": o.magicalBonus ?? null, "system.damage.base.denomination": o.denomination,
-    "system.damage.base.bonus": o.damageBonus ?? "", "system.range.reach": o.reach ?? null, [`flags.${MODULE}.-=infusion`]: null };
-  for (const a of w.system.activities) if (a.id.startsWith(FEAT_PREFIX)) { up[`system.activities.-=${a.id}`] = null; up[`flags.${MODULE}.post.-=${a.id}`] = null; }
+    "system.damage.base.bonus": o.damageBonus ?? "", "system.range.reach": o.reach ?? null, [`flags.${MODULE}.-=infusion`]: null, [`flags.${DFA}.-=pre`]: null, [`flags.${DFA}.-=post`]: null, [`flags.${DFA}.-=complete`]: null, [`flags.${DFA}.-=targeting`]: null };
+  for (const a of w.system.activities) if (a.id.startsWith(FEAT_PREFIX) || a.id.startsWith("dfa")) { up[`system.activities.-=${a.id}`] = null; up[`flags.${MODULE}.post.-=${a.id}`] = null; }
   if (atk) Object.assign(up, { [`system.activities.${atk.id}.damage.parts`]: o.extraParts ?? [], [`system.activities.${atk.id}.attack.ability`]: o.ability ?? "",
     [`system.activities.${atk.id}.attack.bonus`]: o.attackBonus ?? "" });
   await w.update(up);
@@ -428,6 +429,47 @@ export async function infusionFeatures(actor, weapon = null) {
   chat(actor, "Infusion Features", `<p><b>${esc(w.name)}</b>: ${features.map(f => `${esc(f.label)}: ${esc(f.name)}${f.custom ? " (custom)" : ""}`).join("; ") || "none chosen"}.</p>`);
 }
 
+const DFA = "devil-fruit-automation";
+const PHASES = ["pre", "post", "complete", "targeting"];
+/** The Devil Fruit Automation version of a fruit (the item itself, or the same fruit in "Devil Fruits — Automated"). */
+async function automatedFruit(item, name) {
+  if (item?.flags?.[DFA]?.fruit) return item;
+  const pack = game.packs.get("world.ddf-automated-fruits");
+  const e = pack && (await pack.getIndex()).find(x => fruitKey(x.name) === fruitKey(name ?? item?.name));
+  return e ? pack.getDocument(e._id) : null;
+}
+/**
+ * The automated fruit's actions for a chosen feature, copied onto the weapon with their automation hooks.
+ * Fruit charges they would spend come from your Devil Fruit Infusion Charges. Null when the fruit isn't automated.
+ */
+async function linkedActivities(actor, fruitItem, fruitName, featureName) {
+  const auto = await automatedFruit(fruitItem, fruitName);
+  const ids = auto ? (game.devilFruits?.featureActivityIds?.(auto, featureName) ?? []) : [];
+  if (!ids.length) return null;
+  const pool = featureOf(actor, "Infuse Devil Fruit");
+  const flags = auto.flags[DFA] ?? {}, hooks = {};
+  const acts = ids.map(id => {
+    const a = auto.system.activities.get(id).toObject();
+    a.consumption.targets = a.consumption.targets.map(t => (t.type === "itemUses" && !t.target ? { ...t, target: pool?.id ?? "" } : t)).filter(t => t.type !== "itemUses" || t.target);
+    for (const ph of PHASES) if (flags[ph]?.[id]) (hooks[ph] ??= {})[id] = flags[ph][id];
+    return a;
+  });
+  return { acts, hooks };
+}
+/** Link each fruit feature that hasn't been linked yet to the fruit's automated actions. */
+export async function linkFeatures(actor, inf) {
+  if (!inf?.features?.some(f => !f.custom && f.acts === undefined)) return inf;
+  const fruits = await fruitsOf(inf);
+  const features = [];
+  for (const f of inf.features) {
+    if (f.custom || f.acts !== undefined) { features.push(f); continue; }
+    const i = Number(String(f.key ?? "0").split(":")[0]) || 0;
+    const link = await linkedActivities(actor, fruits[i]?.item, fruits[i]?.name ?? inf.fruits[0], f.name);
+    features.push({ ...f, acts: link?.acts ?? null, hooks: link?.hooks ?? null });
+  }
+  return { ...inf, features };
+}
+
 /** Activities on the weapon for its chosen features (and the chooser), and the update that removes stale ones. */
 function featureActivities(w, inf, up) {
   const want = {}, post = {};
@@ -435,11 +477,23 @@ function featureActivities(w, inf, up) {
     const a = A("ifeatpick", "utility", "Infusion Features: Choose", { act: "none", img: "icons/sundries/scrolls/scroll-bound-green.webp", sort: 900 });
     want[a._id] = a; post[a._id] = "infusionFeatures";
   }
-  for (const [i, f] of (inf.proto ? [] : inf.features ?? []).entries()) {
-    const a = A(`ifeat${f.slot}`, "utility", `${f.label}: ${f.name}`, { img: "icons/magic/symbols/elements-air-earth-fire-water.webp", sort: 901 + i });
+  let sort = 901;
+  for (const f of inf.proto ? [] : inf.features ?? []) {
+    if (f.acts?.length) {
+      // The fruit's own automated actions, run by Devil Fruit Automation.
+      for (const src of f.acts) want[src._id] = { ...foundry.utils.deepClone(src), sort: sort++ };
+      for (const [ph, map] of Object.entries(f.hooks ?? {})) for (const [id, h] of Object.entries(map)) up[`flags.${DFA}.${ph}.${id}`] = h;
+      continue;
+    }
+    const a = A(`ifeat${f.slot}`, "utility", `${f.label}: ${f.name}`, { img: "icons/magic/symbols/elements-air-earth-fire-water.webp", sort: sort++ });
     want[a._id] = a; post[a._id] = "infusionFeature";
   }
-  for (const a of w.system.activities) if (a.id.startsWith(FEAT_PREFIX) && !want[a.id]) { up[`system.activities.-=${a.id}`] = null; up[`flags.${MODULE}.post.-=${a.id}`] = null; }
+  for (const a of w.system.activities) {
+    if (want[a.id] || !(a.id.startsWith(FEAT_PREFIX) || a.id.startsWith("dfa"))) continue;
+    up[`system.activities.-=${a.id}`] = null;
+    up[`flags.${MODULE}.post.-=${a.id}`] = null;
+    for (const ph of PHASES) up[`flags.${DFA}.${ph}.-=${a.id}`] = null;
+  }
   for (const [id, a] of Object.entries(want)) up[`system.activities.${id}`] = a;
   for (const [id, h] of Object.entries(post)) up[`flags.${MODULE}.post.${id}`] = h;
 }
