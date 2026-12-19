@@ -1,0 +1,18 @@
+.ddfc-dialog fieldset { margin: 0 0 .5em; padding: .25em .5em; }
+.ddfc-dialog .hint { font-size: .85em; opacity: .8; }
+.ddfc-check { display: flex; align-items: center; gap: .4em; margin: .15em 0; }
+.ddfc-check small { opacity: .75; }
+.ddfc-missing { opacity: .55; font-style: italic; }
+.ddfc-scroll { max-height: 55vh; overflow-y: auto; padding-right: .25em; }
+.ddfc-spells { columns: 2; }
+.ddfc-spells legend { column-span: all; }
+.ddfc-surge { display: grid; grid-template-columns: auto 1fr auto; gap: .4em; align-items: start; margin: .3em 0; }
+.ddfc-surge small { opacity: .75; }
+.ddfc-surge-info { cursor: pointer; opacity: .7; }
+.ddfc-surge-info:hover { opacity: 1; }
+.ddfc-error { color: var(--color-level-error, #c33); margin: .3em 0 0; }
+.ddfc-card h3 { margin: 0 0 .25em; border-bottom: 1px solid var(--color-border-light-2, #999); }
+.ddfc-report h3 { margin-top: .6em; }
+.ddfc-tools { gap: 4px; margin: 4px 0; flex-wrap: wrap; }
+.ddfc-tools button { flex: 1 1 30%; font-size: .85em; white-space: nowrap; }
+.ddfc-surge input[type="radio"] { width: var(--checkbox-size, 16px); height: var(--checkbox-size, 16px); min-width: var(--checkbox-size, 16px); margin: 2px 0 0; }
