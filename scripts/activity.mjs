@@ -100,5 +100,7 @@ export function opt(name, kind, value, { label, count, countAlt, activation, mac
   if (countAlt) out.push(C(`${k}.countAlt`, "custom", countAlt));
   if (activation) out.push(C(`${k}.activation`, "custom", activation));
   if (macro) out.push(C(`${k}.macroToCall`, "custom", macro));
+  // Extra damage dice double on a critical hit (Midi only re-rolls an optional damage bonus as a crit when this is set).
+  if (kind.startsWith("damage.")) out.push(C(`${k}.criticalDamage`, "custom", "true"));
   return out;
 }

@@ -221,7 +221,18 @@ export async function damageBonus({ actor, workflow } = {}) {
   if (hit && classLevel(actor, "marksman")) await MK.damage(actor, workflow, add, type);
   // Diabolic Resilience: +1d8 to fire damage from your spells.
   if (item?.type === "spell" && hasFeature(actor, "Diabolic Resilience") && (workflow.damageRolls ?? []).some(r => r.options?.type === "fire")) add("1d8", "Diabolic Resilience", "fire");
-  return out;
+  return critBonus(actor, workflow, out);
+}
+
+/** Midi rolls bonus damage as a normal roll; on a critical hit, hand it rolls already doubled (dice only, like the weapon's). */
+async function critBonus(actor, workflow, out) {
+  if (!workflow.isCritical) return out;
+  const DR = CONFIG.Dice.DamageRoll, data = workflow.item?.getRollData?.() ?? actor.getRollData();
+  return Promise.all(out.map(async e => {
+    if (!/\d\s*d\s*\d|\)\s*d/i.test(e.damageRoll)) return e;
+    try { return await new DR(e.damageRoll, data, { type: e.damageType, flavor: e.flavor, isCritical: true }).evaluate(); }
+    catch (err) { console.warn(MODULE, err); return e; }
+  }));
 }
 
 /** Solid Logia: fragments hit each other creature within 5 ft of the target (1d6 of the weapon's element). */
