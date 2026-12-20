@@ -13,7 +13,11 @@ export const UNIVERSAL = {
       label: "Dream Point (+1d6)", count: "every", countAlt: "ItemUses.Dream Points" })))],
     special: "dreamPoints"
   },
-  "i won't abandon my dreams": { group: "universal", label: "I Won't Abandon My Dreams", default: true, special: "wontAbandon" },
+  "i won't abandon my dreams": {
+    group: "universal", label: "I Won't Abandon My Dreams", default: true, special: "wontAbandon",
+    acts: () => [A("wontabandon", "utility", "I Won't Abandon My Dreams", { act: "special" })],
+    post: { wontabandon: "wontAbandon" }
+  },
   "healing surge": {
     group: "universal", label: "Healing Surge", default: true,
     uses: { max: "1", per: "sr" },

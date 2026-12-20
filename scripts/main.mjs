@@ -210,21 +210,14 @@ Hooks.on("preUpdateActor", (actor, change, options) => {
   if (Object.keys(ev).length) options.ddfcDeath = ev;
 });
 Hooks.on("updateActor", (actor, change, options) => {
-  const ev = options?.ddfcDeath;
-  if (!ev) return;
-  if (ev.zero && hasFeature(actor, "Death Chakra")) AU.onHpZero(actor).catch(err => console.error(MODULE, err));
-  if (ev.dead && !dreamPrompt.has(actor.uuid)) setTimeout(() => {
-    if (!dreamPrompt.has(actor.uuid) && actor.system.attributes.death.failure >= 3) AU.onDeath(actor).catch(err => console.error(MODULE, err));
-  }, 800);
-  if (ev.exhausted) AU.onDeath(actor, { exhaustion: true }).catch(err => console.error(MODULE, err));
+  // Death Chakra is offered at 0 hit points. Abilities that trigger on death (I Won't Abandon My Dreams) are used by hand.
+  if (options?.ddfcDeath?.zero && hasFeature(actor, "Death Chakra")) AU.onHpZero(actor).catch(err => console.error(MODULE, err));
 });
 const dreamPrompt = new Set();
 Hooks.on("dnd5e.postRollDeathSave", async (rolls, { subject: actor }) => {
   if (!actor || !isOwnerUser(actor)) return;
   dreamPrompt.add(actor.uuid);
   try { await AU.dreamDeathSave(actor, rolls?.[0]); } catch (err) { console.error(MODULE, err); } finally { dreamPrompt.delete(actor.uuid); }
-  // The update that brought failures to 3 waits for this prompt; if Dream Points didn't turn it around, roll to come back now.
-  if (actor.system.attributes.death.failure >= 3) AU.onDeath(actor).catch(err => console.error(MODULE, err));
 });
 Hooks.on("dnd5e.restCompleted", (actor) => {
   const dc = featureOf(actor, "Death Chakra");

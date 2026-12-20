@@ -288,7 +288,7 @@ async function applyExecute(actor, target, rider) {
       await gm("createEffects", t.uuid, [eff({ name: "Searing Strike (burning)", img: "icons/magic/fire/flame-burning-creature-skeleton.webp", origin,
         changes: [C("flags.midi-qol.OverTime", "override", `turn=start, damageRoll=1d6, damageType=fire, label=Searing Strike`)],
         desc: "Takes 1d6 fire damage at the start of each of its turns until a creature uses an action to put out the flames, or it is doused." })]);
-      return chat(actor, "Searing Strike", `<p>${esc(t.name)} catches fire (1d6 fire at the start of each of its turns until put out).</p>`);
+      return chat(actor, "Searing Strike", `<p>${esc(t.name)} catches fire.</p>`);
     case "Thunderous Execution": {
       const r = await gm("rollSave", t.uuid, "str", dc, `Thunderous Execution (DC ${dc})`);
       if (r && !r.success) { await gm("addStatus", t.uuid, "prone"); await pushAway(actor, target, 10); }
@@ -298,17 +298,17 @@ async function applyExecute(actor, target, rider) {
       const r = await gm("rollSave", t.uuid, "wis", dc, `Wrathful Slash (DC ${dc})`);
       if (r && !r.success) await gm("createEffects", t.uuid, [eff({ name: "Wrathful Slash (frightened)", statuses: ["frightened"], seconds: 60, origin,
         changes: [C("flags.midi-qol.OverTime", "override", `turn=end, saveAbility=wis, saveDC=${dc}, label=Wrathful Slash`)] })]);
-      return chat(actor, "Wrathful Slash", `<p>${esc(t.name)} ${r?.success ? "resists" : "is frightened for 1 minute (Wisdom save at the end of each of its turns)"}.</p>`);
+      return chat(actor, "Wrathful Slash", `<p>${esc(t.name)} ${r?.success ? "resists" : "is frightened"}.</p>`);
     }
     case "Branding Judgement":
       await gm("removeStatus", t.uuid, "invisible");
       await gm("createEffects", t.uuid, [eff({ name: "Branding Judgement", seconds: 60, origin, img: "icons/magic/light/explosion-star-small-blue-yellow.webp",
         changes: [C("ATL.light.dim", "upgrade", "5"), C("system.traits.ci.value", "add", "invisible")], desc: "Visible, sheds dim light in 5 ft, can't become invisible." })]);
-      return chat(actor, "Branding Judgement", `<p>${esc(t.name)} is branded: visible, shedding dim light, and can't turn invisible for 1 minute.</p>`);
+      return chat(actor, "Branding Judgement", `<p>${esc(t.name)} is branded.</p>`);
     case "Blinding Wrath": {
       const r = await gm("rollSave", t.uuid, "con", dc, `Blinding Wrath (DC ${dc})`);
       if (r && !r.success) await gm("createEffects", t.uuid, [eff({ name: "Blinding Wrath", statuses: ["blinded"], rounds: 1, origin })]);
-      return chat(actor, "Blinding Wrath", `<p>${esc(t.name)} ${r?.success ? "resists" : "is blinded for 1 round"}.</p>`);
+      return chat(actor, "Blinding Wrath", `<p>${esc(t.name)} ${r?.success ? "resists" : "is blinded"}.</p>`);
     }
   }
 }
@@ -355,7 +355,7 @@ export async function stunningStrike({ actor, workflow } = {}) {
     const r = await gm("rollSave", target.actor.uuid, "con", dc, `Stunning Strike (DC ${dc})`);
     if (r && !r.success) await gm("createEffects", target.actor.uuid, [eff({ name: "Stunning Strike", statuses: ["stunned"], rounds: 1, special: ["turnStartSource"],
       origin: featureOf(actor, "Ki - Stunning Strike")?.uuid, flags: { untilTurnOf: actor.uuid } })]);
-    chat(actor, "Stunning Strike", `<p>${esc(target.name)} ${r?.success ? "shrugs it off" : "is stunned until the start of your next turn"}.</p>`);
+    chat(actor, "Stunning Strike", `<p>${esc(target.name)} ${r?.success ? "shrugs it off" : "is stunned"}.</p>`);
   }, 50);
   return "0";
 }
@@ -382,8 +382,7 @@ export async function dualLineage({ actor, workflow } = {}) {
     }
     return "0";
   }
-  if (pick.mode === "hybrid") { chat(actor, "Hybrid Effect", "<p>Activate one effect of a fruit sealed in the blade; a damaging one deals extra damage equal to your proficiency bonus of the other fruit's type.</p>"); return `${prof(actor)}`; }
-  chat(actor, "Crossed Conduit", "<p>You can cast one cantrip from a Fruit Conduit fruit's spell list in place of your next attack this turn.</p>");
+  if (pick.mode === "hybrid") return `${prof(actor)}`;
   return "0";
 }
 
@@ -572,9 +571,16 @@ export async function onHpZero(actor) {
   } finally { deathBusy.delete(actor.uuid); }
 }
 
-/** I Won't Abandon My Dreams: when you would die, roll a d20; on 12+ you stand back up with 1 hit point. */
-export async function onDeath(actor, { exhaustion = false } = {}) {
-  if (deathBusy.has(actor.uuid) || ownerUser(actor)?.id !== game.user.id) return;
+/** I Won't Abandon My Dreams: when you would die, roll a d20; on 12+ you stand back up with 1 hit point.
+ *  Used by hand from the feature (a manual choice): nothing rolls on its own when the character dies. */
+export async function onDeath(actor, { exhaustion = false, manual = false } = {}) {
+  if (deathBusy.has(actor.uuid) || (!manual && ownerUser(actor)?.id !== game.user.id)) return;
+  if (manual) {
+    const a = actor.system.attributes;
+    exhaustion = (a.exhaustion ?? 0) >= 6;
+    if (!exhaustion && !actor.statuses.has("dead") && (a.death?.failure ?? 0) < 3 && !(actor.type === "npc" && (a.hp?.value ?? 1) <= 0))
+      return notify("I Won't Abandon My Dreams is for when you die.", "warn");
+  }
   const feat = actor.items.find(i => norm(i.name).replace(/'/g, "") === "i wont abandon my dreams");
   if (!feat) return;
   deathBusy.add(actor.uuid);
@@ -587,7 +593,7 @@ export async function onDeath(actor, { exhaustion = false } = {}) {
       await actor.update({ "system.attributes.hp.value": 1, "system.attributes.death.success": 0, "system.attributes.death.failure": 0 });
       for (const s of ["dead", "unconscious", "prone"]) if (actor.statuses.has(s)) await actor.toggleStatusEffect(s, { active: false });
     }
-    chat(actor, "I Won't Abandon My Dreams", `<p>${esc(actor.name)}'s dreams pull them back up${exhaustion ? " (exhaustion 5)" : " with 1 hit point"}!</p>`);
+    chat(actor, "I Won't Abandon My Dreams", `<p>${exhaustion ? "Exhaustion 5." : "1 hit point."}</p>`);
   } finally { deathBusy.delete(actor.uuid); }
 }
 

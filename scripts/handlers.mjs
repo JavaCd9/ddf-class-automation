@@ -1,7 +1,7 @@
 /* Handlers run after (post), at the end of (complete) or before (pre) a feature's activity. Signature (actor, item, activity, workflow). */
 import { MODULE, notify, esc, norm, classLevel, prof, mod, featureOf, hasFeature, kiDC, gm, formDialog, confirm, selectField, checkField,
   chat, tokenOf, distance, tokensWithin, pickPoint, eff, C, subclassOf } from "./common.mjs";
-import { heldWeapons, isMelee, twoSlashing, reductionEffect, pushAway, infusionOf, activeInfused, syncConditions } from "./automation.mjs";
+import { heldWeapons, isMelee, twoSlashing, reductionEffect, pushAway, infusionOf, activeInfused, syncConditions, onDeath } from "./automation.mjs";
 import { lastAttackOn } from "./tracking.mjs";
 import * as DF from "./devilforged.mjs";
 import { choosePriestSpells, chooseMarksmanTactics } from "./spells.mjs";
@@ -33,7 +33,6 @@ export const PRE = {
 
 export const HANDLERS = {
   /* ---------- Warrior ---------- */
-  actionSurge: actor => chat(actor, "Action Surge", `<p>${esc(actor.name)} takes one additional action this turn.</p>`),
   async dashToTemplateEnd(actor, item, activity, workflow) {
     const tpl = workflow?.template ?? canvas.templates.placeables.at(-1)?.document;
     const self = tokenOf(actor);
@@ -111,7 +110,7 @@ export const HANDLERS = {
     await actor.createEmbeddedDocuments("ActiveEffect", [eff({ name: "Stylish Boost", rounds: 1, special: ["turnEndSource"], img: "icons/skills/movement/feet-winged-boots-brown.webp",
       changes: [C("flags.midi-qol.advantage.attack.all", "custom", `/kick/i.test(item?.name ?? "")`)], flags: { stylish: { hits: {} } },
       desc: "Advantage on unarmed kick attacks; kicks deal +2 damage, +2 more for each later kick hit on the same creature." })]);
-    chat(actor, "Stylish Boost", `<p>${esc(actor.name)} strikes a pose: ${temp} temporary hit points, advantage on kicks and growing kick damage until the end of their next turn.</p>`);
+    chat(actor, "Stylish Boost", `<p>${temp} temporary hit points.</p>`);
   },
   async hellsFury(actor) {
     const target = firstTarget();
@@ -171,8 +170,7 @@ export const HANDLERS = {
       await item.setFlag(MODULE, "lockedUntil", game.time.worldTime + 7 * 86400);
       await item.update({ "system.uses.spent": 0 });
     }
-    chat(actor, "Spiritual Willpower", success ? "<p><b>The wish comes true.</b> The DM chooses its nature (any Priest spell or Priest domain spell effect would be appropriate). Available again in 7 days.</p>"
-      : "<p>The wish goes unanswered. You can try again after a long rest.</p>");
+    chat(actor, "Spiritual Willpower", success ? "<p><b>Success.</b> Available again in 7 days.</p>" : "<p><b>Failure.</b></p>");
   },
   async dispellingHand(actor, item) {
     const t = firstTarget()?.actor ?? actor;
@@ -199,7 +197,8 @@ export const HANDLERS = {
   devilSwap: actor => DF.devilSwap(actor),
   fieldCalibration: actor => DF.fieldCalibration(actor),
   arsenalMods: actor => DF.arsenalMods(actor),
-  zoanBeast: actor => chat(actor, "Green Blood: Zoan Beast", `<p>The weapon transforms into the infused Zoan's beast form (use the fruit's Beast Form stat block; it acts right after you and obeys your commands). It returns to weapon form at 0 hit points, beyond 60 feet, or when recalled as a bonus action.</p>`),
+  /* ---------- Universal ---------- */
+  wontAbandon: actor => onDeath(actor, { manual: true }),
   async devilsBounty(actor) {
     const inf = featureOf(actor, "Infuse Devil Fruit");
     if (inf) await inf.update({ "system.uses.spent": 0 });

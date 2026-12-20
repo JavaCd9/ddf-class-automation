@@ -5,7 +5,7 @@
  */
 import { MODULE, EXP_PACK, notify, esc, norm, isResponsibleGM, formDialog, isPlayerCharacter } from "./common.mjs";
 import { UNIVERSAL, EXTRA_REACTIONS } from "./specs.mjs";
-import { automate, sourceItems } from "./classes.mjs";
+import { automate, sourceItems, AUTOMATION_VERSION } from "./classes.mjs";
 
 const GROUPS = { universal: "Universal Features", reactions: "Special Reactions" };
 const key = n => norm(n).replace(/'/g, "");
@@ -82,8 +82,11 @@ export async function syncActor(actor) {
     const extra = owned.slice(1).filter(i => i.flags?.[MODULE]?.universal);
     if (extra.length) remove.push(...extra.map(i => i.id));
     const it = owned[0];
-    if (w.spec && it.flags?.[MODULE]?.version === undefined) {
+    // Hand-added copies, and copies automated by an older version of this module.
+    if (w.spec && (it.flags?.[MODULE]?.version ?? -1) < AUTOMATION_VERSION) {
       const data = automate(it.toObject(), w.key, w.spec, { actor, textFrom: srcItem });
+      if (data.flags?.[MODULE] && it.flags?.[MODULE]?.universal) data.flags[MODULE].universal = it.flags[MODULE].universal;
+      if (data.system?.uses && it.system.uses?.spent) data.system.uses.spent = it.system.uses.spent;
       const { effects, _id, ...rest } = data;
       if (w.spec.fx && it.effects.size) await it.deleteEmbeddedDocuments("ActiveEffect", it.effects.map(e => e.id));
       await it.update(rest, { diff: false, recursive: false });

@@ -9,7 +9,7 @@ import { aid, A, eid, passive } from "./activity.mjs";
 import { C } from "./common.mjs";
 
 /** Bump when the automation changes, so the compendium is rebuilt and sheets can be upgraded again. */
-export const AUTOMATION_VERSION = 4;
+export const AUTOMATION_VERSION = 5;
 
 /* ---------------------------------------------------------------- */
 /*  Source items (installed D&DF Expanded)                           */
