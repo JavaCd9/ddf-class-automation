@@ -4,7 +4,8 @@ import { MODULE, notify, esc, norm, classLevel, prof, mod, featureOf, hasFeature
 import { heldWeapons, isMelee, twoSlashing, reductionEffect, pushAway, infusionOf, activeInfused, syncConditions } from "./automation.mjs";
 import { lastAttackOn } from "./tracking.mjs";
 import * as DF from "./devilforged.mjs";
-import { choosePriestSpells } from "./spells.mjs";
+import { choosePriestSpells, chooseMarksmanTactics } from "./spells.mjs";
+import * as MK from "./marksman.mjs";
 
 const refund = async item => { if (item?.system.uses?.spent > 0) await item.update({ "system.uses.spent": item.system.uses.spent - 1 }); };
 const statusChoices = (actor, ids) => ids.filter(s => actor.statuses.has(s)).map(s => ({ value: s, label: CONFIG.statusEffects.find(e => e.id === s)?.name ? game.i18n.localize(CONFIG.statusEffects.find(e => e.id === s).name) : s }));
@@ -128,6 +129,8 @@ export const HANDLERS = {
 
   /* ---------- Priest ---------- */
   choosePriestSpells: actor => choosePriestSpells(actor),
+  chooseMarksmanTactics: actor => chooseMarksmanTactics(actor),
+  ...MK.HANDLERS,
   async willOfDivine(actor, item, activity, workflow) {
     const lvl = classLevel(actor, "priest");
     const threshold = lvl >= 17 ? 4 : lvl >= 14 ? 3 : lvl >= 11 ? 2 : lvl >= 8 ? 1 : lvl >= 5 ? 0.5 : -1;

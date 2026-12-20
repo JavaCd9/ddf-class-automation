@@ -5,6 +5,7 @@ import { HANDLERS, PRE } from "./handlers.mjs";
 import * as AU from "./automation.mjs";
 import { registerTracking } from "./tracking.mjs";
 import * as DF from "./devilforged.mjs";
+import * as MK from "./marksman.mjs";
 import { buildPack, buildStamp, upgradeActor, upgradable, reportHtml, resolvePending } from "./classes.mjs";
 import { syncDomainSpells, choosePriestSpells, resetSpellIndex } from "./spells.mjs";
 import { awardSurge, registerSurgeSocket } from "./surges.mjs";
@@ -113,12 +114,15 @@ Hooks.on("midi-qol.RollComplete", (workflow) => {
 });
 
 /* Ally reactions: Protection before the attack roll, Interception after a hit. */
-Hooks.on("midi-qol.preAttackRoll", async (workflow) => { try { await AU.protection(workflow); } catch (err) { console.error(MODULE, err); } });
+Hooks.on("midi-qol.preAttackRoll", async (workflow) => { try { await AU.protection(workflow); await MK.snipersSupport(workflow); } catch (err) { console.error(MODULE, err); } });
+/* Marksman: Trick Shot and One Shot One Kill after a hit; Adaptable Hunter returns when a combat starts. */
+Hooks.on("midi-qol.RollComplete", (workflow) => { MK.afterAttack(workflow).catch(err => console.error(MODULE, err)); });
+Hooks.on("combatStart", (combat) => { if (isResponsibleGM()) MK.resetPerCombat(combat).catch(err => console.error(MODULE, err)); });
 Hooks.on("midi-qol.preDamageRollComplete", async (workflow) => { try { await AU.interception(workflow); } catch (err) { console.error(MODULE, err); } });
 
 /* Damage dice changes and saving throw bonuses. */
 Hooks.on("dnd5e.preRollDamageV2", (config) => AU.preRollDamage(config));
-Hooks.on("dnd5e.preRollSavingThrowV2", (config) => { try { AU.auraOfEndurance(config); } catch (err) { console.error(MODULE, err); } });
+Hooks.on("dnd5e.preRollSavingThrowV2", (config) => { try { AU.auraOfEndurance(config); MK.greaterLockOnSave(config); } catch (err) { console.error(MODULE, err); } });
 Hooks.on("dnd5e.preRollAttackV2", (config) => {
   // Ryuo Master: +2 to attack rolls with your dual Black Blades.
   const actor = config.subject?.actor;
@@ -237,7 +241,7 @@ Hooks.on("updateCombat", async (combat, change) => {
 export async function openUpgrade() {
   if (!game.user.isGM) return notify("Only the GM can upgrade sheets.", "warn");
   const list = upgradable();
-  if (!list.length) return notify("No characters with a D&DF Expanded class (Warrior, Martial Artist, Priest, Devilforged).", "warn");
+  if (!list.length) return notify("No characters with a D&DF Expanded class (Warrior, Martial Artist, Priest, Devilforged, Marksman).", "warn");
   const r = await formDialog("Upgrade D&DF Class Sheets", `<p>Updates each sheet's class, subclass and class features in place: features get the book text and
     automation, missing features are added, and every feature is moved under the class that grants it. Nothing else on the sheet changes.</p>
     <fieldset><legend>Characters</legend>${list.map(a => `<label class="ddfc-check"><input type="checkbox" name="who" value="${a.id}" checked> ${esc(a.name)}

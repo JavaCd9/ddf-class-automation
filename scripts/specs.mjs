@@ -4,15 +4,17 @@ import * as W from "./specs-warrior.mjs";
 import * as M from "./specs-martial.mjs";
 import * as P from "./specs-priest.mjs";
 import * as D from "./specs-devilforged.mjs";
+import * as K from "./specs-marksman.mjs";
 import * as U from "./specs-universal.mjs";
 
-export const CLASSES = [W.CLASS, M.CLASS, P.CLASS, D.CLASS];
-export const CLASS_FEATURES = { ...W.FEATURES, ...M.FEATURES, ...P.FEATURES, ...D.FEATURES };
-const CLASS_ALIASES = { ...W.ALIASES, ...M.ALIASES, ...P.ALIASES, ...D.ALIASES };
+export const CLASSES = [W.CLASS, M.CLASS, P.CLASS, D.CLASS, K.CLASS];
+export const CLASS_FEATURES = { ...W.FEATURES, ...M.FEATURES, ...P.FEATURES, ...D.FEATURES, ...K.FEATURES };
+const CLASS_ALIASES = { ...W.ALIASES, ...M.ALIASES, ...P.ALIASES, ...D.ALIASES, ...K.ALIASES };
 export const UNIVERSAL = U.UNIVERSAL;
 export const EXTRA_REACTIONS = U.EXTRA_REACTIONS;
 const UNIVERSAL_ALIASES = U.ALIASES;
 export { PRIEST_SPELLS, DOMAIN_SPELLS } from "./specs-priest.mjs";
+export { MARKSMAN_SPELLS } from "./specs-marksman.mjs";
 
 /** The spec key for a class feature name (or null). */
 export function classKey(name) {

@@ -5,6 +5,7 @@
  */
 import { MODULE, notify, esc, norm, mflag, classLevel, prof, mod, featureOf, hasFeature, strDexDC, kiDC, gm, registerOp, formDialog, confirm, choiceDialog,
   selectField, chat, tokenOf, distance, isResponsibleGM, activeGM, eff, C } from "./common.mjs";
+import * as MK from "./marksman.mjs";
 
 /* ---------------------------------------------------------------- */
 /*  Equipment                                                         */
@@ -40,6 +41,7 @@ export async function syncConditions(actor) {
   }
   await syncDefensive(actor);
   await syncInfusionCharges(actor);
+  if (classLevel(actor, "marksman")) await MK.syncScoping(actor);
 }
 
 /* ---------------------------------------------------------------- */
@@ -215,6 +217,8 @@ export async function damageBonus({ actor, workflow } = {}) {
     }
     if (cats.includes("solidLogia") && oncePerTurn(actor, "shatter")) shatteringImpact(actor, workflow, inf);
   }
+  // Marksman / Sniper: Lock-On, Empowered Bullet, Extreme Range.
+  if (hit && classLevel(actor, "marksman")) await MK.damage(actor, workflow, add, type);
   // Diabolic Resilience: +1d8 to fire damage from your spells.
   if (item?.type === "spell" && hasFeature(actor, "Diabolic Resilience") && (workflow.damageRolls ?? []).some(r => r.options?.type === "fire")) add("1d8", "Diabolic Resilience", "fire");
   return out;

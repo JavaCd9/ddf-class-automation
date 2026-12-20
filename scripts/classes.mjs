@@ -9,7 +9,7 @@ import { aid, A, eid, passive } from "./activity.mjs";
 import { C } from "./common.mjs";
 
 /** Bump when the automation changes, so the compendium is rebuilt and sheets can be upgraded again. */
-export const AUTOMATION_VERSION = 2;
+export const AUTOMATION_VERSION = 3;
 
 /* ---------------------------------------------------------------- */
 /*  Source items (installed D&DF Expanded)                           */
@@ -356,7 +356,7 @@ export async function upgradeActor(actor) {
     await cleanAdvancements(actor, cls, report);
     if (sub) await cleanAdvancements(actor, sub, report);
     // Fighting styles picked from the Warrior's choice list (or added by hand).
-    if (def.identifier === "warrior") {
+    if (def.identifier === "warrior" || def.identifier === "marksman") {
       for (const it of actor.items.filter(i => i.type === "feat" && FIGHTING_STYLES.includes(classKey(i.name)) && !used.has(i.id))) {
         const key = classKey(it.name), spec = CLASS_FEATURES[key];
         const srcIt = src.all.find(s => norm(s.name) === norm(it.name));

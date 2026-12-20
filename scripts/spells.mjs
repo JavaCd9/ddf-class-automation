@@ -3,7 +3,7 @@
  * Plutonium), then the dnd5e and Yaisoula compendiums, then any other spell compendium.
  */
 import { MODULE, notify, esc, norm, classLevel, subclassOf, formDialog } from "./common.mjs";
-import { PRIEST_SPELLS, DOMAIN_SPELLS } from "./specs.mjs";
+import { PRIEST_SPELLS, DOMAIN_SPELLS, MARKSMAN_SPELLS } from "./specs.mjs";
 
 const PRIORITY = ["dnd5e.spells", "yaisoulas-book-of-spells.yaisoulas-book-of-spells", "dnd5e.spells24"];
 let INDEX = null;
@@ -118,4 +118,48 @@ export async function choosePriestSpells(actor) {
   }
   if (missing.length) notify(`Not found: ${missing.join(", ")}.`, "warn");
   else notify("Holy powers updated.");
+}
+
+/** Highest tactic level for a half caster (Marksman) of this level. */
+const halfMaxLevel = L => (L < 2 ? 0 : L < 5 ? 1 : L < 9 ? 2 : L < 13 ? 3 : L < 17 ? 4 : 5);
+
+/** Choose Marksman tactics (known spells) from the Marksman Spell List, up to the Tactics Known for the level. */
+export async function chooseMarksmanTactics(actor) {
+  const L = classLevel(actor, "marksman");
+  if (L < 2) return notify("Marksmen learn tactics from 2nd level.", "warn");
+  const max = halfMaxLevel(L);
+  const sd = actor.getRollData().scale?.marksman?.tactics;
+  const known = Number(sd?.value ?? sd) || [0, 0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11][L];
+  INDEX = null;
+  const rows = [];
+  for (let lvl = 1; lvl <= max; lvl++) {
+    const opts = [];
+    for (const n of MARKSMAN_SPELLS[lvl] ?? []) {
+      const have = ownedSpell(actor, n);
+      const found = have || await findSpell(n);
+      opts.push(`<label class="ddfc-check ${found ? "" : "ddfc-missing"}"><input type="checkbox" name="s${lvl}" value="${esc(n)}" ${have ? "checked" : ""} ${found ? "" : "disabled"}>
+        ${esc(n)}${found ? "" : " — not found"}</label>`);
+    }
+    rows.push(`<fieldset class="ddfc-spells"><legend>Level ${lvl}</legend>${opts.join("")}</fieldset>`);
+  }
+  const count = d => Object.entries(d).filter(([k]) => /^s\d$/.test(k)).reduce((n, [, v]) => n + (v?.length ?? 0), 0);
+  const r = await formDialog("Marksman Tactics", `<p>Know up to <b>${known}</b> tactics of 1st to ${max}${max === 1 ? "st" : max === 2 ? "nd" : max === 3 ? "rd" : "th"} level (Tactics Known for a level ${L} marksman). Wisdom is your tactic ability.</p>
+    <div class="ddfc-scroll">${rows.join("")}</div>`, {
+    ok: "Save", width: 560, validate: d => (count(d) > known ? `You know ${known} tactics.` : "")
+  });
+  if (!r) return;
+  const want = new Map();
+  for (let lvl = 1; lvl <= max; lvl++) for (const n of r[`s${lvl}`] ?? []) want.set(key(n), n);
+  // Known spells: unticked tactics from this list are forgotten (removed).
+  for (const s of actor.items.filter(i => i.type === "spell" && i.system.sourceItem === "class:marksman")) {
+    if (!want.has(key(s.name))) await s.delete();
+  }
+  const missing = [];
+  for (const [, n] of want) {
+    const have = ownedSpell(actor, n);
+    if (have) { if (have.system.sourceItem !== "class:marksman") await have.update({ "system.sourceItem": "class:marksman", "system.method": "spell", "system.prepared": 1 }); continue; }
+    if (!await addSpell(actor, n, { sourceItem: "class:marksman", prepared: 1 })) missing.push(n);
+  }
+  if (missing.length) notify(`Not found: ${missing.join(", ")}.`, "warn");
+  else notify("Tactics updated.");
 }

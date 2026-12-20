@@ -88,14 +88,19 @@ export function fruitTypeOf(actor) {
 }
 
 /** The advancements this actor may take with a surge of this rarity (that rarity or lower). */
-export async function eligible(actor, rarity) {
+export async function eligible(actor, rarity, { haki } = {}) {
   const cat = await catalog();
   const counts = await hakiCounts(actor);
   const level = Number(actor.system.details.level) || 1;
   const fruit = fruitTypeOf(actor);
   const casts = actor.items.some(i => i.type === "spell") || Object.values(actor.system.spells ?? {}).some(s => s.max > 0);
-  return cat.filter(c => {
-    if (rankOf(c) > (RANK[rarity] ?? 0)) return false;
+  // Ahead of the Curve (Marksman 3rd level): once, an Uncommon or Rare surge can take an Observation Haki advancement one rarity higher (up to Very Rare).
+  const ahead = actor.items.find(i => norm(i.name) === "ahead of the curve");
+  const boost = ahead && !ahead.getFlag(MODULE, "used") && !haki && ["uncommon", "rare"].includes(rarity) ? RANK[rarity] + 1 : -1;
+  const list = cat.filter(c => {
+    if (haki && !c.color) return false;
+    const r = rankOf(c);
+    if (r > (RANK[rarity] ?? 0) && !(c.color === "observation" && r === boost)) return false;
     if (!c.multi && owns(actor, c.name)) return false;
     if (c.levelRange && (level < c.levelRange[0] || level > c.levelRange[1])) return false;
     if (c.links.length && !(c.anyOf ? c.links.some(n => owns(actor, n)) : c.links.every(n => owns(actor, n)))) return false;
@@ -104,7 +109,10 @@ export async function eligible(actor, rarity) {
     if (c.spellcaster && !casts) return false;
     if (c.color && c.tier >= 2 && counts[c.color] < (c.tier === 2 ? 4 : 6)) return false;
     return true;
-  });
+  }).map(c => (rankOf(c) > (RANK[rarity] ?? 0) ? { ...c, boosted: true } : c));
+  // Ascended Awareness: Observation Haki first; another color only once every Very Rare or lower Observation advancement is taken.
+  if (haki) { const own = list.filter(c => c.color === haki); return own.length ? own : list; }
+  return list;
 }
 
 /* ---------------------------------------------------------------- */
@@ -114,10 +122,10 @@ export async function eligible(actor, rarity) {
 const CATEGORY_LABEL = { amateur: "Amateur Haki", armament: "Armament Haki", observation: "Observation Haki", king: "King's Haki", "devil fruit": "Devil Fruit", standard: "Standard" };
 
 /** Show the picker to this user; returns the chosen advancement's name (or null). */
-export async function pickSurge(actorUuid, rarity) {
+export async function pickSurge(actorUuid, rarity, { haki, source } = {}) {
   const actor = await fromUuid(actorUuid);
   if (!actor) return null;
-  const list = await eligible(actor, rarity);
+  const list = await eligible(actor, rarity, { haki });
   const label = RARITIES.find(r => r.value === rarity)?.label ?? rarity;
   if (!list.length) { notify(`${actor.name} has no Spiritual Advancement of ${label} rarity or lower that they qualify for.`, "warn"); return null; }
   const descs = new Map(await Promise.all(list.map(async c => [c.item.id, await bookHtml(c.item)])));
@@ -126,14 +134,15 @@ export async function pickSurge(actorUuid, rarity) {
   const counts = await hakiCounts(actor);
   const rows = Object.entries(groups).map(([cat, cs]) => `<fieldset><legend>${esc(CATEGORY_LABEL[cat] ?? cat)}${counts[cat] !== undefined ? ` — you have ${counts[cat]}` : ""}</legend>
     ${cs.sort((a, b) => rankOf(b) - rankOf(a) || a.tier - b.tier || a.name.localeCompare(b.name)).map(c => `<div class="ddfc-surge-row"><label class="ddfc-surge"><input type="radio" name="pick" value="${esc(c.item.id)}">
-      <span><b>${esc(c.name)}</b> <span class="ddfc-rarity ddfc-r-${c.category === "amateur" ? "common" : c.rarity}">${esc(c.category === "amateur" ? "Common" : RARITY_NAME[c.rarity] ?? c.rarity)}</span>${c.tier ? ` <i>Tier ${c.tier}</i>` : ""}${c.multi ? " <i>(repeatable)</i>" : ""}
+      <span><b>${esc(c.name)}</b> <span class="ddfc-rarity ddfc-r-${c.category === "amateur" ? "common" : c.rarity}">${esc(c.category === "amateur" ? "Common" : RARITY_NAME[c.rarity] ?? c.rarity)}</span>${c.tier ? ` <i>Tier ${c.tier}</i>` : ""}${c.multi ? " <i>(repeatable)</i>" : ""}${c.boosted ? " <i>(Ahead of the Curve: one rarity higher, once)</i>" : ""}
       ${c.prereqText ? `<br><small>Prerequisite: ${esc(c.prereqText)}</small>` : ""}</span></label>
       <details class="ddfc-surge-desc"><summary>Description</summary>${descs.get(c.item.id)}</details></div>`).join("")}</fieldset>`).join("");
-  const r = await formDialog(`Spirit Surge — ${actor.name} (${label})`, `<p>Choose one Spiritual Advancement of ${esc(label)} rarity or lower.</p><div class="ddfc-scroll">${rows}</div>`, {
+  const r = await formDialog(`${source ?? "Spirit Surge"} — ${actor.name} (${label})`, `<p>Choose one ${haki ? "Haki advancement" : "Spiritual Advancement"} of ${esc(label)} rarity or lower.</p><div class="ddfc-scroll">${rows}</div>`, {
     ok: "Take it", width: 680, validate: d => (d.pick ? "" : "Choose an advancement.")
   });
   const pick = list.find(c => c.item.id === r?.pick);
   if (!pick) return null;
+  if (pick.boosted) await actor.items.find(i => norm(i.name) === "ahead of the curve")?.setFlag(MODULE, "used", pick.name);
   return grantSurge(actor, pick, rarity);
 }
 
