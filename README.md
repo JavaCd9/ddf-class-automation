@@ -66,14 +66,14 @@ Fruit Spells use Intelligence and no spell slots, cost Devil Fruit Infusion Char
 - **Lock-On**: a weapon hit marks the creature for 1 minute (no uses, as in the book). Hitting a different creature asks whether to move the mark. The first time on each of your turns you hit the marked creature, the Lock-On dice are added (2d4, 3d4 at 6th, 4d4 at 14th), plus your Wisdom modifier with **Greater Lock-On**. A creature that isn't in the running combat counts every turn as its own. The feature also has **Mark Target** and **End Mark** buttons.
 - **Greater Lock-On**: advantage on saving throws against the marked creature's spells and abilities.
 - **Special Tactics**: half-caster tactic slots with Wisdom. **Choose Tactics** on the Marksman Spell List picks your known tactics (2 at 2nd level up to 11 at 19th), up to your highest slot level. Unticked tactics are removed.
-- **Hawk-Eyed** doubles your Perception proficiency. **Prey Awareness** spends a tactic slot (1 minute per slot level) and whispers how many humanoids are within 600 feet and how many are hostile. **Fleet of Foot** is a bonus-action Dash. **Silencer Shot** is a bonus-action Hide (Stealth roll). **Adaptable Hunter** has one use that comes back when a combat starts.
+- **Hawk-Eyed** doubles your Perception proficiency. **Fleet of Foot** is a bonus-action Dash. **Silencer Shot** is a bonus-action Hide (Stealth roll). **Adaptable Hunter** has one use that comes back when a combat starts.
 - **Trick Shot** (10th): after a ranged weapon hit, once per turn, choose Armshot, Bodyshot, Headshot, Legshot or Wingshot (only against flyers), or None. The target makes a Constitution save against your tactic DC. PB uses per long rest, unlimited at 20th.
 - **One Shot One Kill** (20th): once on each of your turns, a creature you hit that has 50 or fewer hit points left makes a Constitution save or dies.
 - **Ahead of the Curve**: once, an Uncommon or Rare Spirit Surge also lists Observation Haki advancements one rarity higher.
 - **Ascended Awareness**: a button opens the Spirit Surge list with Very Rare or lower Observation Haki advancements (other Haki colors once you have them all).
 - **Sniper — Scoping**: your firearms and slings get at least 150/600 ft range (their old range comes back if Scoping is removed). **Empowered Bullet**: after a firearm or sling hit, spend a tactic slot for 2d6 + 1d6 per slot level above 1st, or None. **Sniper's Nest**: a toggle effect (no long-range disadvantage); delete it when you leave the nest. **Sniper's Support**: allies attacking your marked creature get advantage, and it sheds dim light (10 ft). **Extreme Range**: +1 damage per 25 feet to the target on a ranged weapon hit.
 
-Left to the table: Expert Reload, the ammo crafters, Extra Attack, the Sniper's Nest one-attack limit and battlefield rules, the Hawk-Eyed alternative skill, and the Armshot item drop.
+Left to the table: Prey Awareness (its button only posts the feature), Expert Reload, the ammo crafters, Extra Attack, the Sniper's Nest one-attack limit and battlefield rules, the Hawk-Eyed alternative skill, and the Armshot item drop.
 
 ## Weapon properties
 

@@ -1,5 +1,5 @@
 /*
- * Marksman (Lock-On, Greater Lock-On, Trick Shot, One Shot One Kill, Prey Awareness, Adaptable Hunter, Ascended Awareness)
+ * Marksman (Lock-On, Greater Lock-On, Trick Shot, One Shot One Kill, Adaptable Hunter, Ascended Awareness)
  * and Sniper (Scoping, Empowered Bullet, Sniper's Support, Extreme Range).
  */
 import { MODULE, esc, notify, classLevel, prof, mod, featureOf, hasFeature, gm, chat, choiceDialog, eff, C, tokenOf, distance,
@@ -244,21 +244,6 @@ export const HANDLERS = {
     chat(actor, "Lock-On", `<p>${esc(actor.name)} locks on to ${esc(target.name)}.</p>`);
   },
   async lockOnEnd(actor) { await endLockOn(actor); },
-  async preyAwareness(actor) {
-    const slots = [1, 2, 3, 4, 5].filter(n => (actor.system.spells?.[`spell${n}`]?.value ?? 0) > 0);
-    if (!slots.length) return notify("Prey Awareness needs a tactic slot.", "warn");
-    const n = Number(await choiceDialog("Prey Awareness", "<p>Expend a tactic slot: 1 minute of awareness per slot level.</p>",
-      slots.map(s => ({ value: String(s), label: `Level ${s} slot: ${s} minute${s === 1 ? "" : "s"}` })), { none: "Cancel" }));
-    if (!n) return;
-    await actor.update({ [`system.spells.spell${n}.value`]: actor.system.spells[`spell${n}`].value - 1 });
-    await actor.createEmbeddedDocuments("ActiveEffect", [eff({ name: "Prey Awareness", seconds: 60 * n, img: "icons/magic/perception/eye-ringed-glow-angry-small-red.webp",
-      origin: featureOf(actor, "Prey Awareness")?.uuid, desc: "You sense how many humanoids are within 600 feet and whether they have hostile intent." })]);
-    const self = tokenOf(actor);
-    const near = self ? canvas.tokens.placeables.filter(t => t !== self && t.actor && distance(self, t) <= 600 && t.actor.system.details?.type?.value === "humanoid") : [];
-    const hostile = near.filter(t => t.document.disposition === CONST.TOKEN_DISPOSITIONS.HOSTILE).length;
-    ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: [game.user.id, ...game.users.filter(u => u.isGM).map(u => u.id)],
-      content: `<div class="ddfc-card"><h3>Prey Awareness (${n} minute${n === 1 ? "" : "s"})</h3><p>${near.length ? `${near.length} humanoid${near.length === 1 ? "" : "s"} within 600 feet${hostile ? `; ${hostile} with hostile intent` : ", none hostile"}.` : "No humanoids within 600 feet."}</p><p class="hint">Their locations aren't revealed.</p></div>` });
-  },
   adaptableHunter: actor => chat(actor, "Adaptable Hunter", `<p>${esc(actor.name)} gains one additional bonus action this turn.</p>`),
   silencerHide: actor => actor.rollSkill({ skill: "ste" }, {}, { data: { flavor: "Hide (Silencer Shot)" } }),
   async ascendedAwareness(actor, item) {

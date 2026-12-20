@@ -38,10 +38,8 @@ export const FEATURES = {
     acts: () => [A("learntactics", "utility", "Choose Tactics (Marksman Spell List)", { act: "none" })],
     post: { learntactics: "chooseMarksmanTactics" }
   },
-  "prey awareness": {
-    acts: () => [A("preyawareness", "utility", "Prey Awareness", { act: "action" })],
-    post: { preyawareness: "preyAwareness" }
-  },
+  // Manual: the activity posts the feature; spend the tactic slot and run the sensing yourself.
+  "prey awareness": { acts: () => [A("preyawareness", "utility", "Prey Awareness", { act: "action" })] },
   "adaptable hunter": {
     uses: { max: "1", per: "sr" },
     acts: () => [A("adaptable", "utility", "Adaptable Hunter (extra bonus action)", { act: "none", itemUses: 1 })],
