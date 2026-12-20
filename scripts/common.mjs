@@ -136,8 +136,28 @@ export function registerOp(name, fn) {
   OPS[name] = fn;
   socket?.register(name, fn);
 }
-/** Run an op as the active GM (locally when we are allowed to do it ourselves). */
+/** The active player who plays an actor (the one it's assigned to first, then any owner), or null. */
+export function playerFor(actor) {
+  if (!actor || !globalThis.game?.users) return null;
+  const players = game.users.filter(u => u.active && !u.isGM);
+  const baseId = actor.isToken ? actor.token?.actorId : actor.id;
+  return players.find(u => u.character?.id === baseId && actor.testUserPermission(u, "OWNER"))
+    ?? players.find(u => actor.testUserPermission(u, "OWNER")) ?? null;
+}
+
+/** Run an op as the active GM (locally when we are allowed to do it ourselves). A saving throw is rolled by the player
+ *  who plays the creature, when one is online, so their own prompts (Dream Points, Midi bonuses) come up for them. */
 export async function gm(op, ...args) {
+  if (op === "rollSave" && socket) {
+    const a = await fromUuid(args[0]).catch(() => null);
+    const user = playerFor(a?.actor ?? a);
+    if (user?.id === game.user.id) return OPS.rollSave(...args);
+    if (user) {
+      // If the player doesn't answer (closed tab, walked away), the GM rolls after 2 minutes.
+      const res = await Promise.race([socket.executeAsUser("rollSave", user.id, ...args).catch(() => undefined), new Promise(r => setTimeout(() => r(undefined), 120000))]);
+      if (res !== undefined) return res;
+    }
+  }
   if (game.user.isGM || !socket) return OPS[op](...args);
   return socket.executeAsGM(op, ...args);
 }

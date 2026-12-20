@@ -227,11 +227,17 @@ Hooks.on("dnd5e.restCompleted", (actor) => {
 /* Flaming Aura: hostile creatures that start their turn within 30 feet save or burn. */
 Hooks.on("updateCombat", async (combat, change) => {
   if (!isResponsibleGM() || !("turn" in change || "round" in change)) return;
-  const token = combat.combatant?.token?.object;
-  if (!token?.actor) return;
-  for (const t of canvas.tokens.placeables) {
+  // Measured on the combat's own scene, whichever scene the GM is looking at.
+  const token = combat.combatant?.token;
+  const scene = token?.parent;
+  if (!token?.actor || !scene) return;
+  const g = scene.grid;
+  const ctr = d => ({ x: d.x + d.width * g.size / 2, y: d.y + d.height * g.size / 2 });
+  const pad = d => (Math.max(d.width, d.height) * g.distance) / 2 - g.distance / 2;
+  const feet = (a, b) => Math.max(0, g.measurePath([ctr(a), ctr(b)]).distance - pad(a) - pad(b));
+  for (const t of scene.tokens) {
     const aura = t.actor?.effects.find(e => !e.disabled && e.flags?.[MODULE]?.aura?.kind === "flamingAura");
-    if (!aura || t === token || t.document.disposition === token.document.disposition || distance(t, token) > aura.flags[MODULE].aura.radius) continue;
+    if (!aura || t === token || t.disposition === token.disposition || feet(t, token) > aura.flags[MODULE].aura.radius) continue;
     const { dc, formula } = aura.flags[MODULE].aura;
     const r = await gm("rollSave", token.actor.uuid, "wis", dc, `Flaming Aura (DC ${dc})`);
     const dmg = Math.max(0, Number(formula) || 0);
