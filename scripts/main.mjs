@@ -195,21 +195,35 @@ const isOwnerUser = actor => AU.ownerUser(actor)?.id === game.user.id;
 /* Initiative: Ryuo Dice, Sacral Chakra, Masterwork, Devil Swap. */
 Hooks.on("dnd5e.rollInitiative", (actor) => { if (isOwnerUser(actor)) AU.onInitiative(actor).catch(err => console.error(MODULE, err)); });
 
-/* Hit points and death. */
-Hooks.on("updateActor", (actor, change) => {
-  const hp = change.system?.attributes?.hp?.value;
-  if (hp === 0 && hasFeature(actor, "Death Chakra")) AU.onHpZero(actor).catch(err => console.error(MODULE, err));
-  const fails = change.system?.attributes?.death?.failure;
-  if (fails >= 3 && !dreamPrompt.has(actor.uuid)) setTimeout(() => {
+/* Hit points and death. Only a real change counts: an update that merely repeats "0 hp" or "3 failures"
+   (a sheet save, a rest, an edit on another scene) must not re-trigger Death Chakra or the revive roll.
+   The client making the update notes what changed; Foundry passes the options on to every client. */
+Hooks.on("preUpdateActor", (actor, change, options) => {
+  const a = actor.system.attributes ?? {};
+  const hp = foundry.utils.getProperty(change, "system.attributes.hp.value");
+  const fails = foundry.utils.getProperty(change, "system.attributes.death.failure");
+  const exh = foundry.utils.getProperty(change, "system.attributes.exhaustion");
+  const ev = {};
+  if (hp === 0 && (a.hp?.value ?? 0) > 0) ev.zero = true;
+  if (fails >= 3 && (a.death?.failure ?? 0) < 3) ev.dead = true;
+  if (exh >= 6 && (a.exhaustion ?? 0) < 6) ev.exhausted = true;
+  if (Object.keys(ev).length) options.ddfcDeath = ev;
+});
+Hooks.on("updateActor", (actor, change, options) => {
+  const ev = options?.ddfcDeath;
+  if (!ev) return;
+  if (ev.zero && hasFeature(actor, "Death Chakra")) AU.onHpZero(actor).catch(err => console.error(MODULE, err));
+  if (ev.dead && !dreamPrompt.has(actor.uuid)) setTimeout(() => {
     if (!dreamPrompt.has(actor.uuid) && actor.system.attributes.death.failure >= 3) AU.onDeath(actor).catch(err => console.error(MODULE, err));
   }, 800);
-  if (change.system?.attributes?.exhaustion >= 6) AU.onDeath(actor, { exhaustion: true }).catch(err => console.error(MODULE, err));
+  if (ev.exhausted) AU.onDeath(actor, { exhaustion: true }).catch(err => console.error(MODULE, err));
 });
 const dreamPrompt = new Set();
 Hooks.on("dnd5e.postRollDeathSave", async (rolls, { subject: actor }) => {
   if (!actor || !isOwnerUser(actor)) return;
   dreamPrompt.add(actor.uuid);
   try { await AU.dreamDeathSave(actor, rolls?.[0]); } catch (err) { console.error(MODULE, err); } finally { dreamPrompt.delete(actor.uuid); }
+  // The update that brought failures to 3 waits for this prompt; if Dream Points didn't turn it around, roll to come back now.
   if (actor.system.attributes.death.failure >= 3) AU.onDeath(actor).catch(err => console.error(MODULE, err));
 });
 Hooks.on("dnd5e.restCompleted", (actor) => {

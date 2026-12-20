@@ -85,7 +85,7 @@ export const FEATURES = {
   "ryuo twin peach guard": {
     fx: [passive("Twin Peach Guard", [
       ...opt("twinpeachac", "ac", "@scale.ryuo-samurai.ryuo", { label: "Twin Peach Guard (Ryuo Die to AC)", count: "reaction", countAlt: "ItemUses.Ryuo - Dice",
-        activation: `!!target?.ddfc?.twoSlashing && !!target?.ddfc?.api?.attackHitsMe(targetActorUuid)` }),
+        activation: `!!target?.ddfc?.twoSlashing && !!target?.ddfc?.api?.attackHitsMe(targetActorUuid, target?.scale?.["ryuo-samurai"]?.ryuo?.faces ?? 6)` }),
       ...opt("twinpeachsave", "save.all", "@scale.ryuo-samurai.ryuo", { label: "Twin Peach Guard (Ryuo Die to the save)", count: "reaction", countAlt: "ItemUses.Ryuo - Dice", activation: TWO_SLASHING })])]
   },
   "ryuo gun quasi demon": {

@@ -130,7 +130,8 @@ export const DDF = {
    * The attack being made against this actor (by uuid) hits: for reactions such as Twin Peach Guard, where Midi passes no
    * workflow to the condition. Looks up the in-progress attack that targets the actor.
    */
-  attackHitsMe: uuid => {
+  /** The attack in progress against this actor hits. With `withinRoll` (a die's faces), only if that die could still make it miss. */
+  attackHitsMe: (uuid, withinRoll) => {
     const a = typeof uuid === "string" ? fromUuidSync(uuid) : uuid;
     if (!a) return false;
     const all = [...(globalThis.MidiQOL?.Workflow?.workflows?.values?.() ?? [])]
@@ -138,7 +139,10 @@ export const DDF = {
     const w = all.find(x => !/Completed|Cleanup/.test(x.currentAction?.name ?? "")) ?? all.at(-1);
     if (!w) return false;
     if (w.isFumble) return false;
-    return !!w.isCritical || (w.attackTotal ?? -Infinity) >= (a.system.attributes.ac.value ?? Infinity);
+    const ac = a.system.attributes.ac.value ?? Infinity, total = w.attackTotal ?? -Infinity;
+    if (total < ac) return false;
+    if (w.isCritical) return !withinRoll; // a die to AC can't stop a critical hit
+    return !withinRoll || total < ac + Number(withinRoll);
   },
   /** The attack hit a target. Uses Midi's hit check, or attack total vs AC when Midi isn't checking hits. */
   hit: w => {
@@ -330,7 +334,8 @@ export async function paradiseWaterfall({ actor, workflow } = {}) {
   const sizes = Object.keys(CONFIG.DND5E.actorSizes);
   const target = [...(workflow?.hitTargets ?? [])][0]?.actor;
   const diff = target ? sizes.indexOf(target.system.traits.size) - sizes.indexOf(actor.system.traits.size) : 0;
-  const left = (dice?.system.uses.value ?? 0);
+  // Midi spends the button's own die after this returns, so it isn't available for the extra dice.
+  const left = Math.max(0, (dice?.system.uses.value ?? 0) - 1);
   let extra = 0;
   if (diff > 0 && left > 0) {
     const max = Math.min(diff, left);
