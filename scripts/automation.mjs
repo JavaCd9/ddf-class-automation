@@ -405,6 +405,10 @@ export function preRollDamage(config) {
       const faces = actor.getRollData().scale?.["martial-artist"]?.arts?.faces;
       if (faces && !/@scale\.martial-artist/.test(item.system.damage?.base?.custom?.formula ?? "")) parts[0] = bumpFirstDie(parts[0], faces);
     }
+    // Ryuo Master: both Black Blades count as magical (past resistance and immunity to nonmagical damage, like a Logia's).
+    if (hasFeature(actor, "Ryuo Master") && activity.actionType === "mwak" && item.type === "weapon" && twoSlashing(actor)) {
+      for (const r of config.rolls) { r.options ??= {}; r.options.properties = [...new Set([...(r.options.properties ?? []), "mgc"])]; }
+    }
     // Great Weapon Fighting: reroll 1s and 2s on a two-handed (or versatile, used two-handed) melee weapon's damage dice.
     if (hasFeature(actor, "Great Weapon Fighting") && activity.actionType === "mwak" && item.type === "weapon") {
       const p = item.system.properties;
